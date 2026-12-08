@@ -1,0 +1,62 @@
+{
+  "branches": [
+    {
+      "id": "parent-train-01",
+      "recipe": "parent",
+      "network": "train-water-01",
+      "trajectory_group": "train-path-01",
+      "seed": "geometry/train-seed.extxyz",
+      "mapping": {"ta": 34, "cl": 42, "bridge": 39, "donor": 169, "acceptor": 172, "proton": 171},
+      "responds_to": ["chloride", "local_force"],
+      "sampling": {
+        "windows": 6,
+        "steps": 80,
+        "end_oo_A": 3.03,
+        "spectator_oh": [[169, 170], [169, 173], [172, 174]],
+        "fixed_start_ids": []
+      }
+    }
+  ],
+  "development": [],
+  "evaluation": [
+    {
+      "id": "blind-start",
+      "recipe": "parent",
+      "network": "blind-water-01",
+      "branch": "blind-path-01",
+      "trajectory_group": "blind-path-01",
+      "role": "start",
+      "geometry": "geometry/blind-start.extxyz",
+      "label": "blind-start.json",
+      "label_sha256": "REPLACE",
+      "mapping": {"ta": 34, "cl": 42, "bridge": 39, "donor": 169, "acceptor": 172, "proton": 171}
+    },
+    {
+      "id": "blind-opening",
+      "recipe": "parent",
+      "network": "blind-water-01",
+      "branch": "blind-path-01",
+      "trajectory_group": "blind-path-01",
+      "role": "opening",
+      "geometry": "geometry/blind-opening.extxyz",
+      "label": "blind-opening.json",
+      "label_sha256": "REPLACE",
+      "mapping": {"ta": 34, "cl": 42, "bridge": 39, "donor": 169, "acceptor": 172, "proton": 171}
+    },
+    {
+      "id": "blind-separated",
+      "recipe": "parent",
+      "network": "blind-water-01",
+      "branch": "blind-path-01",
+      "trajectory_group": "blind-path-01",
+      "role": "separated",
+      "geometry": "geometry/blind-separated.extxyz",
+      "label": "blind-separated.json",
+      "label_sha256": "REPLACE",
+      "mapping": {"ta": 34, "cl": 42, "bridge": 39, "donor": 169, "acceptor": 172, "proton": 171}
+    }
+  ],
+  "replay": [],
+  "replay_pairs": [],
+  "protocol_exclusions": []
+}

@@ -1,0 +1,32 @@
+{
+  "branches": [
+    {
+      "id": "silicon",
+      "network": "train",
+      "recipe": "silicon",
+      "seed": "data/seed.extxyz",
+      "trajectory_group": "silicon-train",
+      "velocity_seed": 137
+    }
+  ],
+  "development": [
+    {
+      "id": "dev-1",
+      "geometry": "data/dev-1.extxyz",
+      "label": "data/dev-1.json",
+      "network": "development",
+      "recipe": "silicon"
+    }
+  ],
+  "evaluation": [
+    {
+      "id": "holdout-1",
+      "geometry": "data/holdout-1.extxyz",
+      "label": "holdout-1.json",
+      "label_sha256": "REPLACE",
+      "network": "evaluation",
+      "recipe": "silicon"
+    }
+  ],
+  "replay": []
+}

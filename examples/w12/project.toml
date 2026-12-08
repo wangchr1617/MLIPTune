@@ -1,0 +1,45 @@
+# Copy beside an inventory.json and your authorized assets. This is a template.
+schema_version = 1
+recipe = "w12_chloride"
+mode = "real"
+inventory = "inventory.json"
+label_budget = 6
+trigger_energy_eV = 0.15
+trigger_force_eV_A = 0.15
+allow_unconverged = false
+
+[model]
+backend = "matris"
+device = "cuda"
+weights = "assets/starting.pth.tar"
+sha256 = "REPLACE"
+
+[cp2k]
+asset_dir = "assets/cp2k"
+executable = "cp2k.psmp"
+cutoff = 800
+rel_cutoff = 90
+eps_scf = 1e-4
+
+[cp2k.sha256]
+BASIS_MOLOPT = "REPLACE"
+GTH_POTENTIALS = "REPLACE"
+"dftd3.dat" = "REPLACE"
+
+[training]
+# The list order breaks exact development-score ties.
+# Compare ["last_two_blocks", "full"] only with an agreed compute budget.
+profiles = ["last_block"]
+seed = 867294
+epochs = 1
+lr = 5e-6
+pair_weight = 0.1
+
+# Illustrative thresholds. Freeze fit-for-purpose values before running.
+[gates]
+pair_eV = 0.15
+force_eV_A = 0.15
+directional_eV_A = 0.15
+direction_resolution_eV_A = 0.10
+regression_pair_eV = 0.00
+regression_force_eV_A = 0.00

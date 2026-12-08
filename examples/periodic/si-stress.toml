@@ -1,0 +1,72 @@
+# Place this template beside the generated Si campaign inventory.
+# Supply the matching MatRIS checkpoint, CP2K assets, and separate reference labels.
+schema_version = 1
+recipe = "periodic"
+mode = "real"
+inventory = "inventory.json"
+label_budget = 4
+
+[model]
+backend = "matris"
+device = "cpu"
+weights = "start.pth.tar"
+sha256 = "REPLACE_WITH_CHECKPOINT_SHA256"
+
+[cp2k]
+periodic = "XYZ"
+asset_dir = "assets"
+executable = "cp2k.psmp"
+cutoff = 600
+rel_cutoff = 60
+eps_scf = 1e-8
+kpoints = [8, 8, 8]
+gamma_centered = true
+stress = true
+
+[cp2k.elements.Si]
+valence = 4
+
+[cp2k.sha256]
+BASIS_MOLOPT = "REPLACE_WITH_BASIS_SHA256"
+GTH_POTENTIALS = "REPLACE_WITH_POTENTIALS_SHA256"
+"dftd3.dat" = "REPLACE_WITH_D3_SHA256"
+
+[sampling]
+strategy = "iterative_md"
+ensemble = "npt"
+rounds = 2
+min_rounds = 2
+total_label_budget = 8
+workers = 1
+steps = 6
+sample_every = 1
+timestep_fs = 0.8
+temperature_K = 300.0
+pressure_GPa = 0.0
+thermostat_damping_fs = 30.0
+barostat_damping_fs = 70.0
+min_distance_A = 1.5
+max_force_eV_A = 25.0
+max_abs_pressure_GPa = 45.0
+
+[training]
+profiles = ["readout"]
+strategy = "replay"
+epochs = 2
+lr = 3e-5
+batch_size = 2
+lr_schedule = "cosine"
+energy_weight = 0.1
+energy_alignment = "mean"
+pair_weight = 0.0
+stress_weight = 1.0
+ensemble_seeds = [42, 73]
+
+[gates]
+pair_eV = 1.0
+force_eV_A = 1.5
+stress_eV_A3 = 0.095
+
+[selection]
+strategy = "committee"
+min_force_std_eV_A = 1e-9

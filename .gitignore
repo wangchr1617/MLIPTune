@@ -1,0 +1,31 @@
+# Local settings and macOS metadata
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.coverage
+build/
+dist/
+
+# Local inputs and generated output from the README examples
+/assets/
+/examples/w12/assets/
+/examples/periodic/assets/
+/examples/periodic/data/
+/demo/
+/run/
+runs/
+/portable-pack/
+/simulated-cp2k/
+/results/
+/plots/
+
+# Local strategy validation artifacts
+/_validation/

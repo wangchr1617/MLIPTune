@@ -1,0 +1,46 @@
+# Supply the files and digests listed here and in inventory.json.
+schema_version = 1
+recipe = "periodic"
+mode = "real"
+inventory = "inventory.json"
+label_budget = 3
+
+[model]
+backend = "mace"
+device = "cpu"
+weights = "assets/mace-mh-1.model"
+sha256 = "REPLACE"
+head = "omat_pbe"
+
+[cp2k]
+asset_dir = "assets/cp2k"
+executable = "cp2k.psmp"
+periodic = "XYZ"
+cutoff = 600
+rel_cutoff = 60
+eps_scf = 1e-6
+
+[cp2k.elements.Si]
+valence = 4
+
+[cp2k.sha256]
+BASIS_MOLOPT = "REPLACE"
+GTH_POTENTIALS = "REPLACE"
+"dftd3.dat" = "REPLACE"
+
+[sampling]
+strategy = "phonon"
+mode_indices = [0]
+difference_step_A = 0.01
+amplitude_A = 0.05
+
+[training]
+strategy = "target_only"
+profiles = ["last_block"]
+epochs = 1
+
+# Set thresholds for the intended application before collecting labels.
+[gates]
+pair_eV = 0.15
+force_eV_A = 0.15
+directional_eV_A = 0.15

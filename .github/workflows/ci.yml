@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install . build
+      - run: python -m unittest discover -s tests -v
+      - run: python -m build --wheel
+      - name: Install the wheel in a fresh environment
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-env"
+          "$RUNNER_TEMP/wheel-env/bin/python" -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/wheel-env/bin/mlip-tune" --help
+          "$RUNNER_TEMP/wheel-env/bin/matris-workflow" --help
+          "$RUNNER_TEMP/wheel-env/bin/mlip-tune" example demo --recipe periodic
+          "$RUNNER_TEMP/wheel-env/bin/mlip-tune" init --config demo/project.toml --run smoke
+          "$RUNNER_TEMP/wheel-env/bin/mlip-tune" run --run smoke
+          "$RUNNER_TEMP/wheel-env/bin/mlip-tune" run --run smoke --reviewed-plan smoke/propose/report.json
+          "$RUNNER_TEMP/wheel-env/bin/mlip-tune" validate --run smoke
+
+  windows-lock:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -p test_file_lock.py -v
+      - run: mlip-tune tasks

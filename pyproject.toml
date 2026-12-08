@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mlip-tune"
+dynamic = ["version"]
+description = "Fine-tuning workflows for machine-learned interatomic potentials"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["ase>=3.26,<4", "numpy>=1.26,<3", "scipy>=1.15,<2", "matplotlib>=3.8,<4"]
+
+[project.optional-dependencies]
+mace = ["mace-torch>=0.3.16,<0.4"]
+matris = ["matris==1.0.0", "torch>=2.11", "pymatgen>=2024.9.10"]
+
+[project.scripts]
+mlip-tune = "mlip_tune.cli:main"
+matris-workflow = "matris_workflow.cli:main"
+
+[tool.setuptools.package-data]
+matris_workflow = ["*.inp", "*.sh"]
+
+[tool.setuptools.dynamic]
+version = {attr = "matris_workflow._version.__version__"}
