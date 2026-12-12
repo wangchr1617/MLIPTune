@@ -1,0 +1,4 @@
+include requirements-replay.txt
+recursive-include docs *.md
+include examples/periodic/*.toml examples/periodic/inventory.json
+include examples/w12/*.toml examples/w12/inventory.json

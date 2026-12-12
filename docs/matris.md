@@ -21,4 +21,4 @@ For an offline CUDA node, stage wheels for its operating system and Python versi
 
 Set `model.backend = "matris"`, choose `model.device = "cpu"` or a suitable CUDA device, and provide the local checkpoint path and SHA-256. The backend never replaces the input checkpoint. The train stage stores each fitted checkpoint and its optimizer history in the run directory. The benchmark case uses the official MatRIS 10M OAM checkpoint and three archived two-atom silicon CP2K labels. The development and independent evaluation geometries have separate labels and hashes.
 
-For the engineering proof, see the locally ignored `_validation/v0.3.0/matris` directory. Its `verify.py` audits input and checkpoint hashes, checks the CP2K case outputs, and recomputes the recorded force errors from the stored predictions.
+The maintainers keep the original engineering checks in the local `_validation/v0.3.0/matris` directory. Its `verify.py` audits input and checkpoint hashes, checks the CP2K case outputs, and recomputes the recorded force errors from the stored predictions.

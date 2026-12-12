@@ -10,6 +10,12 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{name = "Changrui Wang", email = "wangchr1617@gmail.com"}]
+keywords = ["machine learning", "interatomic potentials", "fine-tuning", "atomistic simulation", "ASE"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = ["ase>=3.26,<4", "numpy>=1.26,<3", "scipy>=1.15,<2", "matplotlib>=3.8,<4"]
 
 [project.optional-dependencies]
@@ -19,6 +25,19 @@ matris = ["matris==1.0.0", "torch>=2.11", "pymatgen>=2024.9.10"]
 [project.scripts]
 mlip-tune = "mlip_tune.cli:main"
 matris-workflow = "matris_workflow.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/wangchr1617/MLIPTune#readme"
+Repository = "https://github.com/wangchr1617/MLIPTune"
+Issues = "https://github.com/wangchr1617/MLIPTune/issues"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["mlip_tune", "mlip_tune.*", "matris_workflow", "matris_workflow.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 matris_workflow = ["*.inp", "*.sh"]

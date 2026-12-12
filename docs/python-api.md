@@ -1,7 +1,7 @@
 # Python API
 
 Import from `mlip_tune` in Python 3.11 or later. Install the
-[backend dependencies](../README.md#real-runs) for real model calculations.
+[backend dependencies](workflow-guide.md#real-runs) for real model calculations.
 The bundled replay examples use ASE and synthetic references.
 
 | Public symbol | Purpose |
