@@ -48,7 +48,7 @@ Compare strategies on the same development split and reference-label budget. Run
 
 ## Phonon sampling
 
-Use the [periodic example](../examples/periodic/project.toml) with a relaxed XYZ-periodic cell. Supply a supercell if the desired distortions require one. The sampler builds a finite-difference Hessian from the starting model's forces, projects out rigid translations, and sorts the remaining Γ-point modes by eigenvalue. Indices are zero-based. Negative eigenvalues are retained. Each selected mode uses the reference geometry and both displacement signs. The maximum atomic displacement is `amplitude_A`; allow at least three new reference labels for the first complete mode.
+Use the [periodic example](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml) with a relaxed XYZ-periodic cell. Supply a supercell if the desired distortions require one. The sampler builds a finite-difference Hessian from the starting model's forces, projects out rigid translations, and sorts the remaining Γ-point modes by eigenvalue. Indices are zero-based. Negative eigenvalues are retained. Each selected mode uses the reference geometry and both displacement signs. The maximum atomic displacement is `amplitude_A`; allow at least three new reference labels for the first complete mode.
 
 ```toml
 [sampling]

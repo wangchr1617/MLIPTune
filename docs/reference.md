@@ -53,7 +53,7 @@ The Si reference check compares analytical stress with the energy derivative
 under a uniform change in volume and under a nonzero engineering shear. It
 compares the 8 × 8 × 8 mesh with 6 × 6 × 6 and 10 × 10 × 10 at the strained
 center. The maintainers archive the original logs, tolerances and frozen input decks
-separately. The public [stress tests](../tests/test_cp2k_stress.py) exercise stress parsing and conversion.
+separately. The public [stress tests](https://github.com/wangchr1617/MLIPTune/blob/main/tests/test_cp2k_stress.py) exercise stress parsing and conversion.
 
 For a stress-aware MatRIS run, use the same CP2K protocol for training,
 development, and independent reference labels. Set the stress training and

@@ -1,6 +1,6 @@
 # Project TOML reference
 
-Start with the [periodic example](../examples/periodic/project.toml). Paths
+Start with the [periodic example](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml). Paths
 for model weights and inventories are relative to the project file unless a
 setting explicitly takes a site asset path. Freeze the development and
 independent splits before the first fit.

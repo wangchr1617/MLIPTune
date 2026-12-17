@@ -1,0 +1,42 @@
+# MLIPTune
+
+Fine-tune a pretrained interatomic potential on a limited reference budget. MLIPTune selects structures, checks CP2K or VASP labels, trains MatRIS or MACE and evaluates the admitted checkpoint on a separate set.
+
+## Install
+
+Use Python 3.11 or newer. For the PyPI distribution, run
+
+```sh
+pip install mlip-tune
+```
+
+For a checkout, use `python -m pip install .` at the repository root. For an offline machine, bring the package and dependency wheels. See the [tested Python 3.12 environment](https://github.com/wangchr1617/MLIPTune/blob/main/requirements-replay.txt).
+
+## Run a first offline cycle
+
+In an empty directory on a POSIX system, create a synthetic W12 project. No GPU, model weights, PLUMED or external electronic structure engine is needed.
+
+```sh
+mlip-tune --version
+mlip-tune example demo
+mlip-tune check --config demo/project.toml
+mlip-tune init --config demo/project.toml --run run
+mlip-tune run --run run --text
+```
+
+Review `run/propose/report.json`. To accept this demonstration plan unchanged, continue with
+
+```sh
+mlip-tune run --run run --reviewed-plan run/propose/report.json
+mlip-tune validate --run run
+mlip-tune summary --run run --text
+```
+
+Check the training report for `admitted: true` and the validation report for `passed: true` and `evaluation_kind: "synthetic_replay"`. This verifies the workflow. Assess physical accuracy separately with independent reference data.
+
+## Bring your own data
+
+1. Pick a [scientific recipe](recipes.md), [import trajectories](prepare.md) and review the [project TOML](project-config.md).
+2. Follow the [workflow guide](workflow-guide.md) to inspect the plan. Choose a [sampling method](sampling.md) and a [fine-tuning strategy](strategies.md).
+3. Set up the [reference calculation](reference.md) and transfer the frozen inputs to the [cluster](cluster.md).
+4. Install the [MatRIS backend](matris.md) if needed. Choose [losses and memory settings](training-engine.md) and use the [Python API](python-api.md) to attach a verified checkpoint to ASE.

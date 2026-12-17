@@ -8,7 +8,7 @@ The bundled replay examples use ASE and synthetic references.
 | --- | --- |
 | `__version__` | Installed MLIPTune release version |
 | `Run` | Initialize, resume, and inspect an auditable workflow |
-| `make_example(directory, *, recipe=...)` | Create a runnable offline example and return its project TOML path |
+| `make_example(root, *, recipe=None)` | Create a runnable offline example and return its project TOML path |
 | `prepare_project(output, trajectories, **options)` | Import periodic EXTXYZ files and references and return artifact paths |
 | `check_config(config)` | Return a static preflight report with `passed` and `issues` |
 | `doctor(config)` | Report runtime dependencies, backend availability, and the reference launcher |

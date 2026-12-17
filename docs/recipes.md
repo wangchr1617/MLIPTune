@@ -6,7 +6,7 @@ The `periodic` recipe supports crystal and slab geometries with explicit CP2K el
 
 The common `Run` class handles input integrity, splits, job handoff, label collection, training, and independent validation. The CP2K backend builds and verifies single-point inputs for declared XY or XYZ boundaries. A recipe supplies its physical defaults and chooses a supported reference protocol.
 
-To add a scientific recipe, register a module in [`recipes/__init__.py`](../src/matris_workflow/recipes/__init__.py). The W12 module is the example. A recipe defines:
+To add a scientific recipe, register a module in [`recipes/__init__.py`](https://github.com/wangchr1617/MLIPTune/blob/main/src/matris_workflow/recipes/__init__.py). The W12 module is the example. A recipe defines:
 
 - `name`, `min_label_budget`, and `require_pairs`
 - `propose`, `sample_windows`, and `select` for planning, sampling, and choosing label targets

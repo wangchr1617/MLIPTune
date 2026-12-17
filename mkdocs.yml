@@ -1,0 +1,113 @@
+site_name: MLIPTune
+site_url: https://wangchr1617.github.io/MLIPTune/
+repo_url: https://github.com/wangchr1617/MLIPTune
+repo_name: wangchr1617/MLIPTune
+
+theme:
+  name: material
+  custom_dir: overrides
+  font: false
+  icon:
+    logo: material/graph-outline
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-night
+        name: Dark mode / 深色模式
+    - scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode / 浅色模式
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+
+plugins:
+  - search:
+      lang: [en, zh]
+      separator: '[\s\-\u200b]+'
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: zh
+          name: 简体中文
+          build: true
+          nav_translations:
+            Home: 首页
+            Getting started: 快速入门
+            Workflow guide: 工作流指南
+            MatRIS backend: MatRIS 后端
+            Scientific recipes: 体系与计算方案
+            Data and references: 数据与参考计算
+            Import data: 导入数据
+            Sampling and selection: 采样与筛选
+            CP2K and VASP: CP2K 与 VASP
+            Cluster jobs: 集群作业
+            Fine-tuning: 模型微调
+            Strategy settings: 策略设置
+            Training options: 训练选项
+            Reference: 配置与接口
+            Project TOML: 项目配置
+            Python API: Python 接口
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/name:markdown.extensions.toc.slugify_unicode
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.arithmatex:
+      generic: true
+
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+    - Workflow guide: workflow-guide.md
+    - MatRIS backend: matris.md
+    - Scientific recipes: recipes.md
+  - Data and references:
+    - Import data: prepare.md
+    - Sampling and selection: sampling.md
+    - CP2K and VASP: reference.md
+    - Cluster jobs: cluster.md
+  - Fine-tuning:
+    - Strategy settings: strategies.md
+    - Training options: training-engine.md
+  - Reference:
+    - Project TOML: project-config.md
+    - Python API: python-api.md
+
+not_in_nav: |
+  /cp2k-v040.md
+  /cp2k-v050.md
+  /npt-v050.md
+  /sampling-v040.md
+  /stress-v050.md
+  /cp2k-v040.zh.md
+  /cp2k-v050.zh.md
+  /npt-v050.zh.md
+  /sampling-v040.zh.md
+  /stress-v050.zh.md

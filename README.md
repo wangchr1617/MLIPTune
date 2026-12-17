@@ -1,5 +1,7 @@
 # MLIPTune
 
+[Documentation (English)](https://wangchr1617.github.io/MLIPTune/) · [简体中文文档](https://wangchr1617.github.io/MLIPTune/zh/)
+
 MLIPTune is a workflow for adapting pretrained machine-learning interatomic potentials. It prepares candidate structures, manages CP2K or VASP reference labels, fine-tunes MatRIS or MACE, and scores the result on independent data. The bundled W12 recipe defines the reaction windows and scientific checks for a chloride solid electrolyte.
 
 ## Installation

@@ -27,6 +27,7 @@ mlip-tune = "mlip_tune.cli:main"
 matris-workflow = "matris_workflow.cli:main"
 
 [project.urls]
+Documentation = "https://wangchr1617.github.io/MLIPTune/"
 Homepage = "https://github.com/wangchr1617/MLIPTune#readme"
 Repository = "https://github.com/wangchr1617/MLIPTune"
 Issues = "https://github.com/wangchr1617/MLIPTune/issues"
