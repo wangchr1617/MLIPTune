@@ -1,0 +1,15 @@
+# Development preview
+
+These workflows require development APIs beyond MLIPTune 0.7.0. Check the installed interfaces before planning a transfer. The [ASE example](force_scan.md) runs on 0.7.0.
+
+## Prepare a Run for transfer
+
+Keep related trajectories together using the [source grouping example](source_split.md). The development workflow uses `grouped_split` for assignment and `archive_run` and `restore_run` for handoffs. Review the source IDs, label budget and plan before fitting. Keep evaluation labels outside the training worker. Record the manifest digest separately and verify it on the receiving worker.
+
+MACE stress fitting requires consistent labels, a three-dimensional periodic cell and positive stress weight. Check the tensile-positive ASE convention in eV/Å³ and the component order `xx yy zz yz xz xy` against the [reference calculation](reference.md). After LAMMPS export, both MD and irradiation validation flags start false. Compare energies, forces and stresses in the target runtime and verify short-range behavior separately.
+
+## Preserve old checkpoints
+
+Some 0.7 Runs have a hard link from the selected epoch to the candidate. Keep the stopped original intact. Where available, inspect the offline inventory with `inspect_legacy_run`, verify it against independent records and supply the reviewed digest to `migrate_legacy_run` with a new destination outside the source. Migration keeps completed evaluations closed.
+
+On macOS, resolve the destination parent with `Path(tmp).resolve()` before appending the new directory name. If paths mix `/var` and `/private/var`, the archive check may report `Unregistered or missing Run files`. Check paths and files before retrying. Keep integrity checks enabled.

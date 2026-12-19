@@ -98,3 +98,5 @@ coordinate and cell identity, species order, and effective settings in
 from a static `ISIF = 2` run. It converts pressure-positive kbar to
 tension-positive ASE stress in eV/Å³, ordered `xx yy zz yz xz xy`.
 See the [VASP stress convention](https://vasp.at/wiki/ISIF).
+
+In the development collector, the XML field name `GGA` may have trailing ASCII spaces. The effective parameters must still contain exactly one such field with value `PE`. If the INCAR echo includes it, it must agree. For duplicate or conflicting entries, verify the original inputs and output together before accepting the label.

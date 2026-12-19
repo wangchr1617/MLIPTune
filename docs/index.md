@@ -2,6 +2,16 @@
 
 Fine-tune a pretrained interatomic potential on a limited reference budget. MLIPTune selects structures, checks CP2K or VASP labels, trains MatRIS or MACE and evaluates the admitted checkpoint on a separate set.
 
+[Workflow guide](workflow-guide.md)  [Python API](python-api.md)  [Split by source](source_split.md)
+{ .paths }
+
+## Check forces with a displacement scan
+
+[![Check forces with a displacement scan](examples/force_scan.png){ .plot }](force_scan.md)
+
+In this synthetic replay the open circles show the negative slope of the energy curve. [Run the ASE example](force_scan.md)
+{ .caption }
+
 ## Install
 
 Use Python 3.11 or newer. For the PyPI distribution, run
@@ -40,3 +50,7 @@ Check the training report for `admitted: true` and the validation report for `pa
 2. Follow the [workflow guide](workflow-guide.md) to inspect the plan. Choose a [sampling method](sampling.md) and a [fine-tuning strategy](strategies.md).
 3. Set up the [reference calculation](reference.md) and transfer the frozen inputs to the [cluster](cluster.md).
 4. Install the [MatRIS backend](matris.md) if needed. Choose [losses and memory settings](training-engine.md) and use the [Python API](python-api.md) to attach a verified checkpoint to ASE.
+
+## Development interfaces
+
+See the [development preview](development.md) for Run handoffs, MACE stress fitting, LAMMPS export and offline checkpoint migration.

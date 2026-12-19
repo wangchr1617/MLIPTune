@@ -2,6 +2,16 @@
 
 在参考计算预算有限时，如何挑选值得标注的构型并微调预训练原子间势？MLIPTune 负责筛选结构、核验 CP2K 或 VASP 标签、训练 MatRIS 或 MACE，再用独立数据评估通过开发验收的检查点。
 
+[工作流指南](workflow-guide.md)  [Python 接口](python-api.md)  [按来源划分数据](source_split.md)
+{ .paths }
+
+## 移动一个原子，核对能量与力
+
+[![移动一个原子，核对能量与力](examples/force_scan.png){ .plot }](force_scan.md)
+
+合成回放中，空心点表示能量曲线的负斜率。 [运行 ASE 示例](force_scan.md)
+{ .caption }
+
 ## 安装
 
 需要 Python 3.11 或更高版本。从 PyPI 安装可执行以下命令。
@@ -40,3 +50,7 @@ mlip-tune summary --run run --text
 2. 按[工作流指南](workflow-guide.md)审核计划，选择[采样方法](sampling.md)和[微调策略](strategies.md)。
 3. 设置[参考计算](reference.md)，将冻结的输入交给[集群](cluster.md)。
 4. 按需安装 [MatRIS 后端](matris.md)，选择[损失与内存设置](training-engine.md)，再用 [Python 接口](python-api.md)将已核验的检查点接入 ASE。
+
+## 开发版接口
+
+见[开发版预览](development.md)，了解 Run 交接、MACE 应力训练、LAMMPS 导出和旧检查点迁移的适用条件。
