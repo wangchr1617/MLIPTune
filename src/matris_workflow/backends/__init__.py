@@ -23,7 +23,7 @@ BACKENDS = {
     "matris": Backend("matris", ".pth.tar", ("matris", "torch", "pymatgen"),
                       ("readout", "last_block", "last_two_blocks", "full"), "last_block", supports_stress=True),
     "mace": Backend("mace", ".model", ("mace", "torch"),
-                    ("readout", "last_block", "last_two_blocks", "full"), "full"),
+                    ("readout", "last_block", "last_two_blocks", "full"), "full", supports_stress=True),
 }
 
 
@@ -56,8 +56,8 @@ def validate_model(name, settings):
     require(isinstance(settings.get("device"), str) and settings["device"],
             "Set model.device for real calculations")
     validate_task(backend, settings)
-    if name == "mace":
-        require(isinstance(settings.get("head"), str) and settings["head"],
+    if name == "mace" and "head" in settings:
+        require(isinstance(settings.get("head"), str) and settings["head"].strip(),
                 "Set model.head to the exact MACE checkpoint head")
 
 

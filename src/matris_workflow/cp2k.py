@@ -30,6 +30,11 @@ def protocol(settings):
 
 def reference_protocol(settings, *, periodic):
     require(periodic in BOUNDARIES, f"Unsupported CP2K boundary: {periodic}")
+    require(settings.get("functional", "PBE-D3(BJ)") == "PBE-D3(BJ)"
+            and settings.get("oracle", "cp2k") == "cp2k"
+            and settings.get("temperature", 300.) == 300.
+            and settings.get("energy_quantity", "electronic_free_energy") == "electronic_free_energy",
+            "Expected the CP2K PBE-D3(BJ) electronic free-energy protocol at 300 K")
     charge, multiplicity, uks = _electronic_state(settings)
     spec = {"energy_quantity": "electronic_free_energy", "periodic": periodic,
             "temperature": 300.0, "eps_scf": settings.get("eps_scf", 1e-4),

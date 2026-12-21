@@ -81,7 +81,7 @@ class RealGraphCacheTests(unittest.TestCase):
         from mace import data
 
         weight = os.environ["MLIPTUNE_MACE_WEIGHT"]
-        settings = {"device": "cpu", "head": os.environ.get("MLIPTUNE_MACE_HEAD", "Default")}
+        settings = {"device": "cpu", "head": os.environ.get("MLIPTUNE_MACE_HEAD")}
         calc = mace.calculator(weight, settings)
         with (patch.object(mace, "calculator", return_value=calc),
               patch.object(data.AtomicData, "from_config", wraps=data.AtomicData.from_config) as calls):

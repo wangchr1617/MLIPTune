@@ -97,7 +97,7 @@ def _next_step(args: Namespace, result: dict) -> str | None:
         return shell("mlip-tune", "run", "--run", result["run"])
     if command == "label" and action == "script":
         return shell("sed", "-n", "1,80p", result["script"])
-    if root is None:
+    if root is None or command in ("stage", "archive-run", "restore-run"):
         return None
     advance = shell("mlip-tune", "run", "--run", root)
     if command in ("run", "status", "summary"):
@@ -195,6 +195,20 @@ def render(args: Namespace, result: dict) -> str:
     elif command == "backends":
         for name, data in result.items():
             lines.append(f"  {'[x]' if data['installed'] else '[ ]'} {name}: {', '.join(data['profiles'])}")
+    elif command == "grouped-split":
+        for name, records in result.items():
+            lines.append(f"  {name:<24} {', '.join(records)}")
+    elif command in ("export-lammps", "scan-dimers", "validate-irradiation", "archive-run", "restore-run", "stage"):
+        _add_fields(lines, result, {
+            "run": "Run", "stage": "Stage", "round": "Round", "labels_remaining": "Remaining labels",
+            "next": "Next", "proposal": "Review plan", "admitted": "Development admission", "passed": "Passed",
+            "action": "Decision", "stop_reason": "Stop reason", "artifact": "Potential", "head": "Head",
+            "model_sha256": "Native model SHA-256", "archive_sha256": "Archive SHA-256",
+            "md_validated": "MD validated", "irradiation_validated": "Irradiation validated",
+            "distance_range_A": "Distance range (Å)", "job_package": "Reference jobs",
+        })
+        for key, message in result.get("evidence", {}).get("failures", {}).items():
+            lines.append(f"  {key:<24} {message}")
     elif command == "diagnose":
         _score(lines, "Development · maximum errors", result)
     elif command == "select":

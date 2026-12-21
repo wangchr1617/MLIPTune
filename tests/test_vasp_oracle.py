@@ -17,13 +17,13 @@ from matris_workflow.hpc import write_script
 from matris_workflow.recipes import periodic
 
 
-def xml_fixture(atoms, *, energy=-12.5, strain_stress=None, charge=0):
+def xml_fixture(atoms, *, energy=-12.5, strain_stress=None, charge=0, species_order=None):
     root = XML.Element("modeling")
     atominfo = XML.SubElement(root, "atominfo")
     atoms_arr = XML.SubElement(XML.SubElement(atominfo, "array", name="atoms"), "set")
     symbols = atoms.get_chemical_symbols()
-    elements = sorted(set(symbols))
-    order = sorted(range(len(atoms)), key=symbols.__getitem__)
+    elements = sorted(set(symbols)) if species_order is None else species_order
+    order = sorted(range(len(atoms)), key=lambda i: elements.index(symbols[i]))
     for index in order:
         symbol = symbols[index]
         row = XML.SubElement(atoms_arr, "rc")
@@ -82,6 +82,28 @@ class VaspOracleTests(unittest.TestCase):
         self.atoms.set_array("atom_id", np.array([17, 6]))
         self.spec = vasp.reference_protocol(self.settings, periodic)
 
+    def test_xml_rejects_non_pbe_corrections_in_effective_parameters_or_incar(self):
+        for tag, active in (("IVDW", "12"), ("IVDW    ", "11"), ("LDAU", "T"),
+                            ("LHFCALC", ".TRUE."), ("METAGGA", "SCAN"), ("LUSE_VDW", "True"),
+                            ("LVDW", "T"), ("IVDW", "unknown"), ("LDAU", "maybe")):
+            for origin in ("parameters", "incar"):
+                doc = xml_fixture(self.atoms)
+                parent = doc.find("parameters/separator") if origin == "parameters" else XML.SubElement(doc, "incar")
+                XML.SubElement(parent, "i", name=tag).text = active
+                with self.subTest(tag=tag, origin=origin), self.assertRaisesRegex(ValueError, "PBE"):
+                    vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
+
+    def test_xml_accepts_disabled_non_pbe_flags_and_rejects_ambiguous_duplicates(self):
+        doc = xml_fixture(self.atoms)
+        for group in (doc.find("parameters/separator"), XML.SubElement(doc, "incar")):
+            for key, value in (("IVDW", "0"), ("LDAU", "F"), ("LHFCALC", ".FALSE."),
+                               ("LVDW", "False"), ("METAGGA", "--"), ("LUSE_VDW", "F")):
+                XML.SubElement(group, "i", name=key).text = value
+        self.assertEqual(vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)["energy"], -12.5)
+        XML.SubElement(doc.find("parameters/separator"), "i", name="IVDW   ").text = "0"
+        with self.assertRaisesRegex(ValueError, "PBE"):
+            vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
+
     def test_selection_and_ase_stress(self):
         self.assertIs(get_oracle({"oracle": "vasp", "vasp": self.settings}), vasp)
         obs = vasp.parse_output(XML.tostring(xml_fixture(self.atoms)), self.atoms, self.spec)
@@ -89,6 +111,34 @@ class VaspOracleTests(unittest.TestCase):
         self.assertEqual(obs["energy_quantity"], "electronic_free_energy")
         self.assertEqual(obs["atom_ids"], [17, 6])
         np.testing.assert_allclose(obs["stress"], np.array([3, 6, 9, 2, 5, -4]) * 0.1 * GPa)
+
+    def test_verified_external_poscar_order_preserves_atom_ids_coordinates_forces_and_paw(self):
+        atoms = self.atoms.copy()
+        atoms.set_chemical_symbols(["Si", "Ge"])
+        expected = ["Si", "Ge"]
+        doc = xml_fixture(atoms, species_order=expected)
+        payload = XML.tostring(doc)
+        with self.assertRaisesRegex(ValueError, "order"):
+            vasp.parse_output(payload, atoms, self.spec)
+        for order in (expected, tuple(expected)):
+            label = vasp.parse_output(payload, atoms, self.spec, species_order=order)
+            self.assertEqual(label["atom_ids"], [17, 6])
+            self.assertEqual(label["forces"], [[.05, 0., -.02], [-.05, 0., .02]])
+            self.assertEqual(label["observed_reference_protocol"]["pseudopotentials"], ["PAW_PBE Si", "PAW_PBE Ge"])
+        for invalid in ([], ["Si", "Si", "Ge"], ["Ge", "Si"], ["Si"], ["Si", "C"], "Si Ge", 1, {"Si", "Ge"}):
+            with self.subTest(order=invalid), self.assertRaisesRegex(ValueError, "species order"):
+                vasp.parse_output(payload, atoms, self.spec, species_order=invalid)
+        for field, value in (("atominfo/array[@name='atomtypes']/set/rc/c[2]", "Ge"),
+                             ("atominfo/array[@name='atomtypes']/set/rc/c[4]", "3"),
+                             ("atominfo/array[@name='atoms']/set/rc/c[2]", "2"),
+                             ("calculation/structure/varray[@name='positions']/v", ".2 .3 .4")):
+            changed = XML.fromstring(payload)
+            changed.find(field).text = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                vasp.parse_output(XML.tostring(changed), atoms, self.spec, species_order=expected)
+        mixed = atoms + atoms
+        with self.assertRaisesRegex(ValueError, "species order"):
+            vasp.parse_output(payload, mixed, self.spec, species_order=expected)
 
     def test_xml_reads_vasp_effective_cutoff_alias_with_matching_deck_echo(self):
         doc = xml_fixture(self.atoms)
@@ -100,6 +150,45 @@ class VaspOracleTests(unittest.TestCase):
         echo.text = "425"
         with self.assertRaisesRegex(ValueError, "echo mismatch"):
             vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
+
+    def test_xml_reads_vasp_660_space_padded_gga(self):
+        for echo_name in (None, "GGA", "GGA    "):
+            with self.subTest(echo=echo_name):
+                doc = xml_fixture(self.atoms)
+                effective = doc.find("parameters//i[@name='GGA']")
+                effective.set("type", "string")
+                effective.set("name", "GGA    ")
+                if echo_name:
+                    XML.SubElement(XML.SubElement(doc, "incar"), "i", name=echo_name).text = "PE"
+                label = vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
+                self.assertEqual(label["observed_reference_protocol"]["functional"], "PBE")
+
+    def test_xml_requires_one_effective_gga_even_with_matching_echo(self):
+        for entries in ([], [("GGA    ", "PS")], [("GGA", "")], [("gga", "PE")],
+                        [(" GGA", "PE")], [("GGA\t", "PE")], [("GGA\u00a0", "PE")],
+                        [("GGA", "PE"), ("GGA", "PE")], [("GGA", "PE"), ("GGA    ", "PE")],
+                        [("GGA", "PE"), ("GGA    ", "PS")], [("GGA ", "PE"), ("GGA    ", "PE")]):
+            with self.subTest(entries=entries):
+                doc = xml_fixture(self.atoms)
+                fields = doc.find("parameters/separator")
+                fields.remove(fields.find("i[@name='GGA']"))
+                for name, value in entries:
+                    XML.SubElement(fields, "i", name=name).text = value
+                XML.SubElement(XML.SubElement(doc, "incar"), "i", name="GGA").text = "PE"
+                with self.assertRaisesRegex(ValueError, "GGA"):
+                    vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
+
+    def test_xml_rejects_conflicting_or_duplicate_gga_echo(self):
+        for entries in ([("GGA", "PS")], [("GGA    ", "PS")], [("GGA", "")],
+                        [("GGA", "PE"), ("GGA", "PE")], [("GGA", "PE"), ("GGA    ", "PE")],
+                        [("GGA ", "PE"), ("GGA    ", "PS")]):
+            with self.subTest(entries=entries):
+                doc = xml_fixture(self.atoms)
+                incar = XML.SubElement(doc, "incar")
+                for name, value in entries:
+                    XML.SubElement(incar, "i", name=name).text = value
+                with self.assertRaisesRegex(ValueError, "echo mismatch: GGA"):
+                    vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
 
     def test_change_in_energy_matches_hydrostatic_and_shear_tensor(self):
         voigt = vasp.parse_output(XML.tostring(xml_fixture(self.atoms)), self.atoms, self.spec)["stress"]

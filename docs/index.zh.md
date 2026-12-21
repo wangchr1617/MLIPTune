@@ -54,3 +54,5 @@ mlip-tune summary --run run --text
 ## 开发版接口
 
 见[开发版预览](development.md)，了解 Run 交接、MACE 应力训练、LAMMPS 导出和旧检查点迁移的适用条件。
+
+[Run 交接指南](run-handoffs.md)介绍 MACE 应力训练、封存评估与 LAMMPS 导出。刚导出时两项验证标记均为假。旧检查点存在硬链接时，先看[离线迁移](python-api.md#从-07-升级)。这些功能需要包含相应接口的源码，仅凭版本号无法和 0.7.0 发行包区分。

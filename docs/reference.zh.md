@@ -40,7 +40,7 @@ CP2K 输出以压缩为正的压力张量。MLIPTune 对以 bar 或 GPa 输出�
 
 硅参考算例通过均匀改变体积和施加非零工程剪切应变，将解析应力与能量导数交叉核对。在应变中心构型上，还将 8 × 8 × 8 网格与 6 × 6 × 6 和 10 × 10 × 10 网格比较。维护者另行保存原始日志、容差和冻结输入。公开的[应力测试](https://github.com/wangchr1617/MLIPTune/blob/main/tests/test_cp2k_stress.py)覆盖解析和换算。
 
-在 MatRIS 中拟合应力时，训练、开发和独立参考标签须采用相同的 CP2K 方案。在 MLIPTune 项目中分别设置训练与验证的应力权重。CP2K 开关只控制参考输出。
+在 MatRIS 或 MACE 中拟合应力时，训练、开发和独立参考标签须采用相同的 CP2K 方案。在 MLIPTune 项目中分别设置训练与验证的应力权重。CP2K 开关只控制参考输出。
 
 ## VASP
 
@@ -68,3 +68,7 @@ potcar_sha256 = "replace-with-the-64-character-sha256"
 收集程序核查 `vasprun.xml` 中的电子自由能、电子步收敛情况、坐标与晶胞是否一致、元素顺序和实际生效的设置。启用应力时，必须从 `ISIF = 2` 的静态计算中取得数值有限且对称的张量。程序将以压缩为正的 kbar 数值转换为以拉伸为正的 ASE 应力（eV/Å³），顺序为 `xx yy zz yz xz xy`。详见 [VASP 应力约定](https://vasp.at/wiki/ISIF)。
 
 开发版收集程序允许 XML 字段名 `GGA` 末尾带半角空格。实际参数中仍须恰好有一个该字段，取值为 `PE`。如果 INCAR 回显中也有该字段，两处必须一致。遇到重复或冲突时，先对照原始输入和输出核实标签。
+
+纯 PBE 协议会检查生效参数和 INCAR 回显，拒收开启或存在歧义的 `IVDW`、`LDAU`、`LHFCALC`、`METAGGA`、`LUSE_VDW` 和 `LVDW`。色散、Hubbard 修正和杂化泛函需要各自的参考协议。
+
+原生任务按冻结 POSCAR 中的元素字母序分组。对于已核对原始输入和 PAW 摘要的外部 POSCAR，可将其实际连续分组传给 `matris_workflow.oracles.vasp.parse_output(payload, atoms, spec, species_order=["Si", "Ge"])`。`atoms` 中元素必须已按这个顺序排列，每种元素只能连续出现一组。解析仍会核对 XML 元素和计数、PAW 价电子、晶胞和坐标，并按传入原子顺序返回力。此参数本身不能证明外部输入可信。

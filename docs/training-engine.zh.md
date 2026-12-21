@@ -34,7 +34,7 @@ pair_weight = 0.1
 
 多头回放为每个输出头单独拟合偏移量。同一头内应保持参考方法和能量约定一致。最终报告记录偏移量及各轮能量损失，检查点在推理时沿用模型自身的能量基准。
 
-## MatRIS 应力损失 {#matris-stress-loss}
+## MatRIS 和 MACE 应力损失 {#matris-stress-loss}
 
 三维周期晶胞可在 CP2K 参考计算中启用解析应力，并设置正的应力权重。
 
@@ -54,7 +54,7 @@ stress_eV_A3 = 0.01
 
 损失覆盖 ASE Voigt 顺序 `xx yy zz yz xz xy` 的六个分量，单位为 eV/Å³，拉伸为正。应力项等于六个分量的均方误差乘以所设权重，每轮记录加权值。参与拟合的所有帧都需具有同一参考方案下的应力标签。默认应力权重为零。
 
-MLIPTune 支持 MatRIS 应力推理和联合训练。MACE 保留能量与力流程。对 MACE 或合成回放请求应力会触发配置错误。
+MatRIS 和 MACE 都支持 `supports_stress`。可用 `model.task = "efs"` 显式请求应力。导入含应力的标签或启用 NPT 时会自动设置该任务。MACE 训练保留可求导的应力张量，梯度累积时每次前向传播都使用独立的图张量。合成回放拒绝应力计算。另见[周期 VASP 示例](run-handoffs.md)和 [NPT 重启条件](sampling.md#isotropic-npt-sampling)。
 
 要在已配置的环境中检查真实 MatRIS 路径，将 `MLIPTUNE_MATRIS_WEIGHT` 指向可信权重，再运行 `python -m unittest discover -s tests -p test_training_stress.py`。
 
@@ -64,7 +64,7 @@ MLIPTune 支持 MatRIS 应力推理和联合训练。MACE 保留能量与力流�
 
 ```sh
 MLIPTUNE_MATRIS_WEIGHT=/path/to/model.pth.tar \
-MLIPTUNE_MACE_WEIGHT=/path/to/model.model MLIPTUNE_MACE_HEAD=Default \
+MLIPTUNE_MACE_WEIGHT=/path/to/model.model MLIPTUNE_MACE_HEAD=default \
 python -m unittest discover -s tests -p test_training_cache_backends.py
 ```
 

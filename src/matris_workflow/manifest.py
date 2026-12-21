@@ -1,4 +1,6 @@
 """Canonical identities and validated geometry/oracle records."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import os
@@ -7,6 +9,28 @@ from pathlib import Path
 
 import numpy as np
 from ase.io import read, write
+
+from .errors import IntegrityError
+
+
+_streamed_files = ContextVar("mliptune_streamed_files", default=None)
+
+
+def _file_stamp(info):
+    return info.st_dev, info.st_ino, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@contextmanager
+def _streamed_digests(records):
+    """Reuse just-verified file hashes inside one archive transaction, never across stages."""
+    binding = _streamed_files.set(records)
+    try:
+        yield
+        for path, (stamp, _) in records.items():
+            if _file_stamp(path.lstat()) != stamp:
+                raise IntegrityError(f"File changed during Run transfer: {path.name}")
+    finally:
+        _streamed_files.reset(binding)
 
 
 def require(condition, message):
@@ -20,7 +44,14 @@ def canonical(data):
 
 
 def digest(path):
-    with Path(path).open("rb") as handle:
+    path = Path(path)
+    records = _streamed_files.get()
+    if records is not None and path in records:
+        stamp, checksum = records[path]
+        if _file_stamp(path.lstat()) != stamp:
+            raise IntegrityError(f"File changed during Run transfer: {path.name}")
+        return checksum
+    with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
@@ -43,6 +74,27 @@ def child(root, relative):
     path = (root / relative).resolve()
     require(path.is_relative_to(root), f"Path outside bundle: {relative}")
     return path
+
+
+def protected_files(paths):
+    """Detect reserved paths and inode aliases using metadata alone."""
+    names = {Path(path).resolve() for path in paths}
+    identities = set()
+    for name in names:
+        if name.exists():
+            info = name.stat()
+            identities.add((info.st_dev, info.st_ino))
+
+    def protected(path):
+        path = Path(path).resolve()
+        if path in names:
+            return True
+        if not path.exists():
+            return False
+        info = path.stat()
+        return (info.st_dev, info.st_ino) in identities
+
+    return protected
 
 
 def geometry(path):
@@ -116,12 +168,24 @@ def checked_label(record, atoms, *, energy_quantity="electronic_free_energy", re
             and record.get("atom_ids") == atoms.arrays["atom_id"].tolist(),
             "Label geometry or atom order differs")
     force = np.asarray(record["forces"])
-    require(force.shape == (len(atoms), 3) and np.isfinite(force).all()
-            and np.isfinite(record["energy"]), "Invalid label energy or forces")
+    require(force.shape == (len(atoms), 3) and force.dtype.kind in "iuf" and np.isfinite(force).all()
+            and type(record["energy"]) in (int, float) and np.isfinite(record["energy"]),
+            "Invalid label energy or forces")
+    observed, protocol = record.get("observed_reference_protocol", {}), record.get("reference_protocol", {})
+    require(isinstance(observed, dict) and isinstance(protocol, dict), "Invalid reference provenance")
+    for key in observed.keys() & protocol.keys():
+        if key in ("cutoff", "rel_cutoff") and protocol.get("functional") == "PBE-D3(BJ)":
+            matches = np.isclose(observed[key], protocol[key], rtol=0, atol=.100000002)
+        elif type(protocol[key]) in (float, int) and type(observed[key]) in (float, int):
+            matches = np.isclose(observed[key], protocol[key], rtol=1.e-8, atol=1.e-12)
+        else:
+            matches = observed[key] == protocol[key]
+        require(matches, f"Observed reference protocol differs from declared {key}")
     if require_stress or "stress" in record:
         require(record.get("stress_unit") == "eV/angstrom^3", "Missing or invalid stress unit")
-        stress = np.asarray(record.get("stress"), dtype=float)
-        require(stress.shape == (6,) and np.isfinite(stress).all(), "Missing or invalid stress components")
+        stress = np.asarray(record.get("stress"))
+        require(stress.shape == (6,) and stress.dtype.kind in "iuf" and np.isfinite(stress).all(),
+                "Missing or invalid stress components")
         protocol = record.get("reference_protocol", {})
         if protocol.get("stress") is True:
             for key in ("stress_unit", "stress_sign", "stress_method", "stress_order"):

@@ -8,6 +8,8 @@ A random split by frame can put nearly identical configurations on both sides of
 
 Install MLIPTune 0.7.0 to plot the saved assignments. With a development build that provides `grouped_split`, the script also recomputes and checks each assignment.
 
+For the development API, run `python -m pip install .` at the checkout root. Release 0.7.0 lacks `mlip_tune.grouped_split`.
+
 ```python
 --8<-- "source_split.py:imports"
 ```
@@ -32,4 +34,4 @@ Trajectories 0 and 1 share an initial structure. The other trajectories start in
 
 With seed 7 the split contains **41 training, 10 development and 9 evaluation frames**. Bars 0 and 1 must have the same color. Complete groups take priority over exact fractions.
 
-With the development API, give every record the same batch ID. The function should reject the single connected group. For real data preserve source IDs through [import](prepare.md) and [Run handoffs](development.md).
+With the development API, give every record the same batch ID. The function should reject the single connected group. For real data preserve source IDs through [import](prepare.md) and [Run handoffs](run-handoffs.md) (see the [development preview](development.md)).

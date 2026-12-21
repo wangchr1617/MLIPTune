@@ -1,22 +1,28 @@
 """Import periodic EXTXYZ structures and reference labels into a portable project."""
+from collections.abc import Mapping
 from hashlib import sha256
 import json
 import re
-import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
 from ase.io import iread
 
+from . import acquisition, iteration, samplers, training
 from .backends import get_backend
 from .example import reference
-from .manifest import checked_label, digest, geometry, geometry_id, load, paths_overlap, require, same_path, save, write_geometry
+from .manifest import (
+    checked_label, digest, geometry, geometry_id, load, paths_overlap, protected_files, require,
+    same_path, save, write_geometry,
+)
 from .oracles import get_oracle
 from .recipes import periodic
+from .splits import register_groups, source_groups, validate_groups
+from .trust import copy_checkpoint, publish_directory, service_mode
 
 
-def reference_files(directory):
+def reference_files(directory, *, protected=None):
     records = {}
     if directory is None:
         return records
@@ -24,6 +30,8 @@ def reference_files(directory):
     require(root.is_dir() or root.is_file(), f"Reference label source is missing: {root}")
     paths = sorted(root.rglob("*.json")) if root.is_dir() else [root]
     for path in paths:
+        if protected and protected(path):
+            continue
         payload = path.read_bytes()
         item = json.loads(payload)
         if not isinstance(item, dict) or not {"geometry_id", "energy", "forces"} <= item.keys():
@@ -33,7 +41,7 @@ def reference_files(directory):
             require(item == records[identity][0], f"Conflicting labels for geometry {identity}")
         else:
             records[identity] = (item, path, sha256(payload).hexdigest())
-    require(records, f"No MLIPTune reference label records in {root}")
+    require(records or protected, f"No MLIPTune reference label records in {root}")
     return records
 
 
@@ -79,10 +87,31 @@ def toml_table(name, fields):
         for key, value in fields.items())
 
 
+def _sampling_options(sampling, velocity_seed, budget, backend):
+    if sampling is None:
+        require(velocity_seed is None, "velocity_seed requires iterative_md")
+        return {"strategy": "trajectory_pool", "allow_labeled_pool": True}, None
+    allowed = {"strategy", "steps", "rounds", "min_rounds", "total_label_budget", "sample_every",
+               "ensemble", "temperature_K", "timestep_fs", "pressure_GPa", "workers"}
+    require(backend != "replay" and isinstance(sampling, Mapping)
+            and sampling.get("strategy") == "iterative_md" and set(sampling) <= allowed,
+            "Supply only supported iterative_md settings for a real model")
+    options = dict(sampling)
+    iteration.configure({"sampling": options, "label_budget": budget})
+    seed = 867294 if velocity_seed is None else velocity_seed
+    require(type(seed) is int and 0 <= seed < 2**64, "Invalid MD velocity_seed")
+    require("pressure_GPa" not in options or options.get("ensemble") == "npt",
+            "Pressure requires the NPT ensemble")
+    return options, seed
+
+
 def import_project(output, trajectories, *, development=(), evaluation=(), labels=None,
                    weights=None, backend=None, head=None, cp2k_assets=None, reference_protocol=None,
                    oracle="cp2k", vasp_potcar=None, valence=None, budget=8, force_gate=.15, pair_gate=.15,
-                   sealed_evaluation=False, evaluation_manifest=None):
+                   sealed_evaluation=False, evaluation_manifest=None, device="cpu", profiles=None,
+                   epochs=None, batch_size=None, energy_weight=None, stress_weight=None, stress_gate=None,
+                   sampling=None, velocity_seed=None, ensemble_seeds=None, ensemble_bootstrap=None,
+                   committee_top_fraction=None):
     """Prepare a project without opening or making up an independent split."""
     require(type(sealed_evaluation) is bool, "sealed_evaluation must be a boolean")
     require(evaluation_manifest is None or sealed_evaluation,
@@ -98,7 +127,29 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
     real = weights is not None
     require(not backend or real, "A real backend requires --weights")
     backend = (backend or "matris") if real else "replay"
-    require(backend != "mace" or head, "Supply --head for the MACE checkpoint")
+    require(isinstance(device, str) and (device == "cpu" or real and re.fullmatch(r"cuda(?::(?:0|[1-9][0-9]*))?", device)),
+            "Choose cpu, cuda or cuda:N for a real model")
+    gates = {"pair_eV": pair_gate, "force_eV_A": force_gate}
+    if stress_gate is not None:
+        require(type(stress_gate) in (int, float) and np.isfinite(stress_gate) and stress_gate > 0,
+                "Use a finite positive stress gate")
+        gates["stress_eV_A3"] = stress_gate
+    options = dict(epochs=epochs, batch_size=batch_size, energy_weight=energy_weight,
+                   stress_weight=stress_weight, ensemble_bootstrap=ensemble_bootstrap)
+    train = {key: value for key, value in options.items() if value is not None}
+    for name, values in (("profiles", profiles), ("ensemble_seeds", ensemble_seeds)):
+        if values is not None:
+            require(isinstance(values, (list, tuple)), f"Specify a sequence for {name}")
+            train[name] = list(values)
+    require(not train or real, "Training options require a real model")
+    training.options(backend, train, gates=gates)
+    seeds = acquisition.ensemble_seeds({"training": train}, backend)
+    sampling, velocity_seed = _sampling_options(sampling, velocity_seed, budget, backend)
+    if committee_top_fraction is not None:
+        require(seeds and velocity_seed is not None, "Relative committee selection requires iterative_md and seeds")
+        acquisition.settings({"training": train, "sampling": sampling, "model": {"device": device},
+                              "selection": {"top_fraction": committee_top_fraction}}, backend)
+    require(head is None or isinstance(head, str) and head.strip(), "Invalid checkpoint head")
     reference_oracle = get_oracle({"oracle": oracle})
     require(vasp_potcar is None or oracle == "vasp", "--vasp-potcar requires --oracle vasp")
     require(cp2k_assets is None or oracle == "cp2k", "--cp2k-assets requires --oracle cp2k")
@@ -106,8 +157,9 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
     paths = {role: [Path(path).resolve() for path in sources] for role, sources in roles.items()}
     flat = [path for sources in paths.values() for path in sources]
     require(paths["train"] and len(flat) == len(set(flat)), "Provide distinct EXTXYZ files for each input")
-    sources = {str(path): digest(path) for path in flat}
-    references = reference_files(labels)
+    sources = {}
+    require(not (real and service_mode() and sealed_evaluation and not evaluation_manifest),
+            "Service-side sealed evaluation requires an external manifest")
     external_root = None
     if sealed_evaluation and labels:
         source = Path(labels).resolve()
@@ -116,10 +168,20 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
     if evaluation_manifest:
         attestations, seal_sha = sealed_manifest(evaluation_manifest)
         sources[str(Path(evaluation_manifest).resolve())] = seal_sha
+    protected = None
+    if attestations and external_root:
+        protected = protected_files(external_root / row["label"] for row in attestations.values())
+        require(not any(protected(path) for path in [*flat, weights, reference_protocol, vasp_potcar] if path),
+                "Independent label cannot be used as project input")
+    sources.update({str(path): digest(path) for path in flat})
+    references = reference_files(labels, protected=protected)
     if reference_protocol:
         declaration = load(reference_protocol)
         overrides = declaration.get(oracle, {})
-        settings = declaration.get("reference_protocol", overrides or declaration) | overrides
+        declared = declaration.get("reference_protocol", overrides or declaration)
+        require(all(declared[key] == overrides[key] for key in declared.keys() & overrides.keys()),
+                "Reference protocol cannot be overwritten by project settings")
+        settings = declared | overrides
         sources[str(Path(reference_protocol).resolve())] = digest(reference_protocol)
     else:
         settings = {}
@@ -137,15 +199,19 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
         if sealed_evaluation:
             inventory["sealed_evaluation"] = True
         boundary, elements = None, set()
-        split_ids = {}
+        split_ids, group_owners = {}, {}
         seen_open = []
         sealed_paths, external_digests = set(), {}
         for role, inputs in paths.items():
             for index, path in enumerate(inputs, 1):
                 group = f"{role}-{index:03d}"
                 windows = []
+                provenance = set()
                 first = None
                 for frame, atoms in enumerate(geometry_frames(path)):
+                    frame_groups = source_groups(atoms.info)
+                    register_groups(group_owners, frame_groups, role)
+                    provenance.update(frame_groups)
                     key = f"{group}-{frame:06d}"
                     relative = f"frames/{key}.extxyz"
                     write_geometry(stage / relative, atoms)
@@ -170,9 +236,13 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
                     branch = group if same_path(first, stable) else key
                     row = dict(id=key, recipe=composition, geometry=relative,
                                trajectory_group=group, branch=branch, window=frame)
+                    if frame_groups:
+                        row["split_groups"] = [list(pair) for pair in sorted(frame_groups)]
                     if role == "train":
                         windows.append(relative)
                     if role == "evaluation" and attestations is not None:
+                        require(not getattr(atoms.calc, "results", {}),
+                                "Sealed evaluation trajectories must contain geometry only")
                         require(identity in attestations, f"Missing sealed evaluation manifest entry for {key}")
                         row.update(attestations.pop(identity))
                         inventory[role].append(row)
@@ -182,6 +252,7 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
                         require(archived is not None, f"Missing external sealed evaluation label for {key}")
                     if archived:
                         raw, source, source_sha = archived
+                        require(not real or raw.get("backend") != "replay", "Synthetic labels cannot be used as DFT")
                         require(not real or isinstance(raw.get("reference_protocol"), dict),
                                 f"Reference protocol is missing: {source}")
                         if real and not settings:
@@ -195,28 +266,13 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
                         source_sha = sources[str(path)]
                         raw = None
                         if "forces" in results and ("free_energy" in results or "energy" in results):
-                            require(not real or reference_protocol,
-                                    f"Declare the reference protocol for embedded energy and forces: {path}")
+                            require(not real, "Real embedded labels lack verified provenance. Supply the original "
+                                    "MLIPTune JSON receipts or provide clean geometries for new DFT labels")
                             raw = dict(energy=float(results.get("free_energy", results.get("energy"))),
                                        forces=np.asarray(results["forces"]).tolist(),
                                        geometry_id=identity, atom_ids=stable.arrays["atom_id"].tolist(),
                                        energy_quantity="electronic_free_energy",
                                        energy_unit="eV", force_unit="eV/angstrom")
-                            if real:
-                                embedded = (reference_oracle.reference_protocol(settings, periodic)
-                                            if oracle == "vasp" else settings)
-                                raw.update(reference_protocol=embedded,
-                                           asset_hashes=reference_oracle.import_asset_hashes(imported_assets, stable))
-                            if real and settings.get("stress") is True:
-                                from ase.stress import full_3x3_to_voigt_6_stress
-
-                                stress = np.asarray(results.get("stress"), dtype=float)
-                                if stress.shape == (3, 3):
-                                    stress = full_3x3_to_voigt_6_stress(stress)
-                                convention = reference_oracle.reference_protocol(settings, periodic)
-                                raw.update(reference_protocol=convention, stress=stress.tolist(),
-                                           **{key: convention[key] for key in (
-                                    "stress_method", "stress_order", "stress_unit", "stress_sign")})
                         elif role != "train" and not real:
                             raw = reference(stable)
                     if raw is None:
@@ -247,8 +303,17 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
                         inventory[role].append(row)
                 require(first is not None, f"No EXTXYZ structures in {path}")
                 if role == "train":
-                    inventory["branches"].append(dict(id=group, trajectory_group=group,
-                        recipe="periodic", windows=windows))
+                    item = dict(id=group, trajectory_group=group, recipe="periodic",
+                                split_groups=[list(pair) for pair in sorted(provenance)])
+                    if velocity_seed is None:
+                        item["windows"] = windows
+                    else:
+                        require(len(windows) == 1, "Each iterative_md input file must contain one seed")
+                        item.update(seed=windows[0], velocity_seed=velocity_seed + index - 1)
+                    inventory["branches"].append(item)
+        if velocity_seed is not None:
+            samplers.md_trajectory_settings("iterative_md", sampling, inventory["branches"])
+        validate_groups(inventory)
         require(not attestations, "Sealed evaluation manifest contains unmatched geometries")
         require(boundary is not None, "No periodic structures were imported")
         if not paths["evaluation"]:
@@ -256,6 +321,11 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
         settings, missing_options = reference_oracle.configure_import(settings, boundary, elements, valence or {})
         pending.extend(missing_options)
         spec = reference_oracle.reference_protocol(settings, periodic)
+        stress = spec.get("stress") is True
+        require(not (stress_weight or stress_gate) or stress, f"Stress options require {oracle}.stress = true")
+        if stress or sampling.get("ensemble") == "npt":
+            require(real and get_backend(backend).supports_stress and boundary == "XYZ",
+                    "Stress and NPT require an XYZ periodic stress-capable model")
         for key, raw, asset_hashes in labels_used:
             require(raw["reference_protocol"] == spec and raw.get("asset_hashes") == asset_hashes,
                     f"Reference protocol or {oracle.upper()} assets differ for {key}")
@@ -264,9 +334,11 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
             assets = stage / "assets"
             assets.mkdir()
             weight_name = "starting" + get_backend(backend).suffix
-            shutil.copyfile(weights, assets / weight_name)
-            model = {"backend": backend, "device": "cpu", "weights": "assets/" + weight_name,
+            copy_checkpoint(weights, assets / weight_name)
+            model = {"backend": backend, "device": device, "weights": "assets/" + weight_name,
                      "sha256": digest(assets / weight_name)}
+            if stress or sampling.get("ensemble") == "npt":
+                model["task"] = "efs"
             if head:
                 model["head"] = head
         fields, tables = reference_oracle.export_import_settings(settings, spec, imported_assets, stage, real)
@@ -276,8 +348,11 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
             header += f'oracle = "{oracle}"\n'
         text = [header, toml_table("model", model), toml_table(oracle, fields),
                 *(toml_table(name, values) for name, values in tables.items()),
-                toml_table("sampling", {"strategy": "trajectory_pool", "allow_labeled_pool": True}),
-                toml_table("gates", {"pair_eV": pair_gate, "force_eV_A": force_gate})]
+                toml_table("sampling", sampling), toml_table("gates", gates)]
+        if train:
+            text.append(toml_table("training", train))
+        if committee_top_fraction is not None:
+            text.append(toml_table("selection", {"top_fraction": committee_top_fraction}))
         if missing_labels:
             inventory["missing_reference_labels"] = missing_labels
             pending.extend(f"reference label for {key}" for key in missing_labels)
@@ -287,6 +362,6 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
         save(stage / "import.json", {"sources_sha256": sources, "artifacts_sha256": tracked,
                                      "requires": pending, "mode": "real" if real else "synthetic_replay"})
         (stage / "project.toml").write_text("\n\n".join(text) + "\n")
-        stage.rename(output)
+        publish_directory(stage, output)
     return {"config": str(output / "project.toml"), "inventory": str(output / "inventory.json"),
             "manifest": str(output / "import.json"), "requires": pending}

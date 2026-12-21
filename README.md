@@ -33,8 +33,11 @@ Expect 3 selected frames from 4 windows and 2 energy differences along the path.
 
 To exercise the periodic recipe, start the same sequence with `mlip-tune example demo --recipe periodic`. Both examples use separate training, development, and evaluation geometries.
 
+MLIPTune also runs locally with your own trusted MatRIS or MACE checkpoints. The CLI and Python API need no platform account or service configuration. Only load native weights from a known source. For a v0.7 Run with a hardlinked candidate, keep the original intact and follow the [offline migration and compatibility guide](https://github.com/wangchr1617/MLIPTune/blob/main/docs/python-api.md#upgrading-from-07).
+
 ## Guides
 
+- [Transfer a Run with selected or all checkpoints, train MACE with stress and export a LAMMPS potential](https://github.com/wangchr1617/MLIPTune/blob/main/docs/run-handoffs.md).
 - [Install the MatRIS backend](https://github.com/wangchr1617/MLIPTune/blob/main/docs/matris.md) or follow the offline quickstart above.
 - [Prepare and import data](https://github.com/wangchr1617/MLIPTune/blob/main/docs/prepare.md).
 - [Sample and select frames](https://github.com/wangchr1617/MLIPTune/blob/main/docs/sampling.md) and choose a [fine-tuning strategy](https://github.com/wangchr1617/MLIPTune/blob/main/docs/strategies.md).

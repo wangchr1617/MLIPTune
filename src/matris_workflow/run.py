@@ -1,6 +1,5 @@
 """Shared Python API for one immutable, auditable MLIPTune round."""
 import contextlib
-import os
 import shutil
 import tomllib
 from pathlib import Path
@@ -13,13 +12,16 @@ from ase.calculators.calculator import Calculator, all_changes
 
 from . import acquisition, diagnostics, plots, samplers, training
 from .backends import backend_name, get_backend, validate_model
+from .checkpoint_policy import training_files
 from .errors import ConfigError, GateNotPassedError, IntegrityError, StageOrderError
 from .example import cp2k_replay, predict as replay_predict
 from .file_lock import file_lock
 from .manifest import (atomic_json, canonical, checked_label, child, digest, file_map, geometry, geometry_id,
-                       load, paths_overlap, require, same_path, save, token, write_geometry)
+                       load, paths_overlap, protected_files, require, same_path, save, token, write_geometry)
 from .oracles import get_oracle
 from .recipes import DEFAULT, get_recipe
+from .splits import validate_groups
+from .trust import copy_checkpoint, publish_directory, record_candidate
 
 STAGES = ("diagnose", "propose", "plan", "sample", "select", "label-pack", "train", "continuation", "validate")
 VERSIONS = {"schema_version": 1, "workflow_version": "0.6.1"}
@@ -162,8 +164,9 @@ class Run:
             oracle.reference_protocol(reference, recipe)
         stress = reference.get("stress") is True
         if stress or sampling.get("ensemble") == "npt":
-            require(recipe.name == "periodic" and backend == "matris" and reference.get("periodic", "XYZ") == "XYZ",
-                    "Stress-aware workflows require the MatRIS backend and XYZ periodic geometry")
+            require(recipe.name == "periodic" and real and get_backend(backend).supports_stress
+                    and reference.get("periodic", "XYZ") == "XYZ",
+                    "Stress-aware workflows require a stress-capable backend and XYZ periodic geometry")
         if sampling.get("ensemble") == "npt":
             require(pool in ("parallel_md", "iterative_md"), "NPT requires a molecular dynamics sampler")
         if model_training.get("stress_weight") or "stress_eV_A3" in config["gates"]:
@@ -183,6 +186,8 @@ class Run:
             value = gates.get(gate)
             require(type(value) in (int, float) and np.isfinite(value) and value > 0, f"Invalid gate: {gate}")
         training_config = training.options(backend, model_training, gates=gates)
+        if training_config["strategy"] == "multihead_replay":
+            require(config["model"].get("head"), "Multihead replay requires an explicit target head")
         if real:
             training.validate_memory_device(training_config["memory_mode"], config["model"]["device"])
         if pool in ("parallel_md", "iterative_md"):
@@ -198,6 +203,7 @@ class Run:
         ids = [token(row["id"]) for row in [*rows, *inventory["branches"]]]
         require(len(set(ids)) == len(ids), "Repeated path or frame identifier")
         require(inventory["branches"] and inventory["evaluation"], "Training branches and evaluation geometry required")
+        validate_groups(inventory)
         groups = {}
         for name, records in (("train", inventory["branches"] + inventory["replay"]),
                               ("development", inventory["development"]), ("evaluation", inventory["evaluation"])):
@@ -226,9 +232,18 @@ class Run:
                 label_files.add(row["label"])
         evaluation_files.update(r["geometry"] for r in inventory["evaluation"])
         evaluation_files.update(inventory["protocol_exclusions"])
-        protected = {child(source, row["label"]) for row in inventory["evaluation"]}
-        require(not protected.intersection(child(source, name)
-                    for name in train_files | evaluation_files | label_files),
+        protected = protected_files(child(source, row["label"]) for row in inventory["evaluation"])
+        opened = [child(source, name) for name in train_files | evaluation_files | label_files]
+        if real:
+            for model in [config["model"], *config.get("selection", {}).get("members", [])]:
+                checkpoint = child(source, model["weights"])
+                require((source / model["weights"]).absolute() == checkpoint, "Checkpoint path uses an alias")
+                opened.append(checkpoint)
+            if oracle.NAME == "cp2k":
+                opened.extend(child(source, reference["asset_dir"]) / name for name in oracle.ASSETS)
+            else:
+                opened.extend(source / spec["path"] for spec in oracle._external_assets(reference).values())
+        require(not any(protected(path) for path in opened),
                 "Independent label cannot be included in a training or geometry input")
         training_geometry = [geometry(child(source, name)) for name in train_files]
         evaluation_geometry = [geometry(child(source, name)) for name in evaluation_files]
@@ -238,6 +253,11 @@ class Run:
         require(all(not paths_overlap(left, right, 1e-5, ignore_ids=recipe.name == "periodic")
                     for left in training_geometry for right in evaluation_geometry),
                 "Geometry overlap between training and evaluation splits")
+        development_geometry = [geometry(child(source, row["geometry"])) for row in inventory["development"]]
+        independent_geometry = [geometry(child(source, row["geometry"])) for row in inventory["evaluation"]]
+        require(all(not paths_overlap(left, right, 1e-5, ignore_ids=recipe.name == "periodic")
+                    for left in development_geometry for right in independent_geometry),
+                "Geometry overlap between development and evaluation splits")
         if real:
             require(all(len(row.get("label_sha256", "")) == 64
                         for row in inventory["evaluation"]), "Independent label digests required")
@@ -259,28 +279,31 @@ class Run:
             if real:
                 weight = child(source, model["weights"])
                 _verify_digest(weight, model["sha256"], "Starting weight digest mismatch")
-                shutil.copyfile(weight, inputs / ("starting" + get_backend(backend).suffix))
+                copy_checkpoint(weight, inputs / ("starting" + get_backend(backend).suffix))
                 for index, member in enumerate(config.get("selection", {}).get("members", [])):
                     weights = child(source, member["weights"])
                     _verify_digest(weights, member["sha256"], f"Committee checkpoint {index + 1} digest mismatch")
                     (inputs / "committee").mkdir(exist_ok=True)
-                    shutil.copyfile(weights, inputs / "committee" /
+                    copy_checkpoint(weights, inputs / "committee" /
                                     (str(index + 1) + get_backend(member["backend"]).suffix))
                 oracle.initialize_assets(reference, source, inputs / "assets")
             save(inputs / "config.json", config)
             save(inputs / "inventory.json", inventory)
             save(inputs / "receipt.json", dict(VERSIONS, files=file_map(inputs),
                  replay_evaluation_root=str(source) if config["mode"] == "replay" else None))
-            stage.rename(root)
+            publish_directory(stage, root)
         return cls(root)
 
     @staticmethod
     def _verify(path):
         try:
             receipt = load(path / "receipt.json")
+            actual = file_map(path)
+            if path.name == "train":
+                actual = training_files(path, actual, receipt["files"])
             matches = (isinstance(receipt, dict) and receipt.get("schema_version") == 1
-                       and file_map(path) == receipt.get("files"))
-        except (OSError, ValueError) as error:
+                       and actual == receipt.get("files"))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             raise IntegrityError(f"Cannot verify frozen artifacts in {path}: {error}") from error
         if not matches:
             raise IntegrityError(f"Frozen artifacts changed: {path.name} ({path})")
@@ -299,6 +322,7 @@ class Run:
             raise StageOrderError(f"Stage {stage!r} has no report in {self.root}. Complete {stage} first.")
         receipt = self._verify(path)
         for dependency, sha in receipt.get("dependencies", {}).items():
+            require(dependency in STAGES, "Invalid stage dependency")
             dep = self.root / dependency
             _verify_digest(dep / "receipt.json", sha, f"Stage dependency changed: {dependency}")
             self._verify(dep)
@@ -309,6 +333,10 @@ class Run:
 
     def _publish(self, name, dependencies, prepare):
         with self._locked():
+            if (self.root / "validate").exists() and not (self.root / name).exists():
+                raise StageOrderError("Independent validation is terminal")
+            if (self.root / "train").exists() and name in ("sample", "select", "label-pack") and not (self.root / name).exists():
+                raise StageOrderError("A fitted round cannot return to sampling or labeling")
             # Verify earlier published stages even when returning a cached result.
             for stage in STAGES[:STAGES.index(name)]:
                 if (self.root / stage).exists():
@@ -324,7 +352,7 @@ class Run:
                 save(stage / "report.json", data)
                 save(stage / "receipt.json", dict(VERSIONS, files=file_map(stage),
                      dependencies={d: digest(self.root / d / "receipt.json") for d in dependencies}))
-                stage.rename(self.root / name)
+                publish_directory(stage, self.root / name)
                 return data
 
     def _data(self, name):
@@ -365,6 +393,7 @@ class Run:
                             and quantity in ("electronic_free_energy", "electronic_total_energy"),
                             f"Replay reference method or energy quantity is missing: {row['id']}")
             elif self.is_real:
+                require(raw.get("backend") != "replay", "Synthetic labels cannot be used as DFT")
                 require(raw.get("reference_protocol") == self.oracle.reference_protocol(self.oracle_settings, self.recipe),
                         f"Incompatible reference protocol: {row['id']}")
                 require(raw.get("asset_hashes") == self.oracle.asset_hashes(self.oracle_settings, structures[row["id"]]),
@@ -643,6 +672,8 @@ class Run:
         """Verify and register reference outputs, leaving failed cases pending."""
         results = Path(results).resolve()
         with self._locked():
+            if (self.root / "train").exists() or (self.root / "validate").exists():
+                raise StageOrderError("A fitted round cannot accept additional references")
             pack = self._report("label-pack")
             oracle = self.oracle
             require(pack.get("oracle", "cp2k") == oracle.NAME, "Label pack oracle differs from the frozen run")
@@ -683,9 +714,19 @@ class Run:
             atomic_json(self.root / "collection.json", report)
             return report
 
-    def _training_data(self):
-        pick = self._report("select")
-        self._report("label-pack")
+    def _training_data(self, *, history_only=False):
+        if (self.root / "train").exists():
+            history_only = self._report("train").get("history_only", False)
+        if history_only:
+            require(self.recipe.name == "periodic" and self.sampling_strategy == "trajectory_pool"
+                    and not (self.root / "sample").exists() and self.inventory["development"],
+                    "Direct fitting requires a periodic trajectory pool, development labels and no sampling")
+            require(set(self._report("plan")["branches"]) == {b["id"] for b in self.inventory["branches"]},
+                    "Review all historical branches for direct fitting")
+            pick = {"frames": [], "pairs": []}
+        else:
+            pick = self._report("select")
+            self._report("label-pack")
         reference_rows = self.inventory["replay"]
         old_frames = self._labeled(reference_rows, training_history=True)
         new_structures = self._structures(pick["frames"], "sample")
@@ -693,7 +734,16 @@ class Run:
         options = self.config.get("training", {})
         pairs = list(pick["pairs"])
         original = len(old_frames)
-        if options.get("strategy") == "target_only":
+        if history_only:
+            windows = {geometry_id(geometry(self._data(path))) for branch in self.inventory["branches"]
+                       for path in branch["windows"]}
+            targets = {geometry_id(atoms) for atoms, _ in old_frames.values()}
+            require(windows and windows == targets and len(targets) == len(old_frames)
+                    and all(row.get("data_role") == "target" for row in reference_rows),
+                    "Every direct-fit geometry needs exactly one compatible historical target label")
+            pairs = self.inventory.get("replay_pairs") or self.recipe.segments(
+                reference_rows, {key: atoms for key, (atoms, _) in old_frames.items()})
+        elif options.get("strategy") == "target_only":
             required_anchors = {pair[side] for pair in pairs for side in ("anchor", "target")}
             old_frames = {key: row for key, row in old_frames.items() if key in required_anchors}
         else:
@@ -755,10 +805,10 @@ class Run:
             return dict(estimate, ready=plan["ready"], pending_labels=plan["pending_labels"],
                         estimate_only=True, source_mode=self.config["mode"])
 
-    def train(self, *, execute: bool = False) -> dict[str, Any]:
+    def train(self, *, execute: bool = False, history_only: bool = False) -> dict[str, Any]:
         """Fit candidates, score development gates, and publish the selected epoch."""
         def prepare(stage):
-            plan, frames, pairs, accepted = self._training_data()
+            plan, frames, pairs, accepted = self._training_data(history_only=history_only)
             if not plan["ready"]:
                 raise StageOrderError(f"Pending CP2K labels: {plan['pending_labels']}")
             real = self.is_real
@@ -785,6 +835,8 @@ class Run:
                         checkpoints = [output_dir / "synthetic-001.json"]
                         save(checkpoints[0], training.fit_replay(member_frames, member_pairs))
                     for epoch, checkpoint in enumerate(checkpoints, 1):
+                        if real:
+                            record_candidate(starting, checkpoint)
                         score = self._evaluation(rows, checkpoint if real else load(checkpoint))
                         regression = diagnostics.regressions(baseline, score, rows, gates)
                         candidate = {
@@ -829,7 +881,8 @@ class Run:
                 scored, trainable = fit_member(plan, frames, pairs)
             selected = training.select_candidate(scored)
             active = "candidate" + (get_backend(self.backend).suffix if real else ".json")
-            os.link(stage / selected["candidate"], stage / active)
+            copier = copy_checkpoint if real else shutil.copyfile
+            copier(stage / selected["candidate"], stage / active)
             selected_training = trainable[str(selected["seed"])] if seeds else trainable
             selected_history = selected_training.get(selected["profile"], {}).get("epoch_history")
             if selected_history is not None:
@@ -843,8 +896,9 @@ class Run:
                         trainable=trainable, schedule=plan["schedule"] if real else None,
                         label_receipts={key: digest(self.root / "labels" / key / "receipt.json")
                                         for key in accepted},
-                        pairs=pairs, mode=self.config["mode"], backend=self.backend, **ensemble)
-        return self._publish("train", ["label-pack"], prepare)
+                        pairs=pairs, mode=self.config["mode"], backend=self.backend,
+                        **({"history_only": True} if history_only else {}), **ensemble)
+        return self._publish("train", ["diagnose", "plan"] if history_only else ["label-pack"], prepare)
 
     def validate(self, evaluation_root: str | Path | None = None, *, execute: bool = False) -> dict[str, Any]:
         """Score the admitted final checkpoint on independent evaluation labels."""
@@ -866,7 +920,7 @@ class Run:
             if real and not (execute and evaluation_root):
                 raise StageOrderError("Real validation requires explicit execute=True and evaluation_root")
             sealed = self.inventory.get("sealed_evaluation", False)
-            if sealed and not evaluation_root:
+            if not evaluation_root and (sealed or (self.root / ".handoff.json").exists()):
                 raise ConfigError("Sealed validation requires an external evaluation_root")
             candidate = self._verified_candidate(fit)
             root = Path(evaluation_root or self.state["replay_evaluation_root"])
@@ -881,7 +935,9 @@ class Run:
             for row in rows:
                 _verify_digest(child(root, row["label"]), hashes[row["id"]],
                                "Evaluation references changed during scoring")
-            return {"passed": score["passed"], "evaluation_kind": "independent" if real else "synthetic_replay",
+            regressions = diagnostics.regressions(baseline, score, rows, self.config["gates"])
+            return {"passed": score["passed"] and not regressions, "regressions": regressions,
+                    "evaluation_kind": "independent" if real else "synthetic_replay",
                     "baseline": baseline, "candidate": score, "label_hashes": hashes,
                     "checkpoint_sha256": fit["sha256"],
                     "baseline_checkpoint_sha256": digest(baseline_checkpoint or self._starting()) if real else None}
@@ -1005,12 +1061,14 @@ class Run:
                 require(validation.get("checkpoint_sha256") == fit["sha256"],
                         "Independent scoring has not been completed for this checkpoint")
                 require(not real or evaluation_root, "Real independent plots require --evaluation-root")
-                if self.inventory.get("sealed_evaluation") and not evaluation_root:
+                if not evaluation_root and (self.inventory.get("sealed_evaluation")
+                                            or (self.root / ".handoff.json").exists()):
                     raise ConfigError("Sealed independent plots require --evaluation-root")
                 root = Path(evaluation_root or self.state["replay_evaluation_root"])
                 independent_hashes = validation["label_hashes"]
                 if self.sampling_strategy == "iterative_md":
-                    baseline = type(self)(self.root.parent.parent)._starting()
+                    if "iteration_parent" in self.config:
+                        baseline = type(self)(self.root.parent.parent)._starting()
                     require(digest(baseline) == validation["baseline_checkpoint_sha256"],
                             "Initial campaign checkpoint differs from independent validation")
 
@@ -1057,6 +1115,14 @@ class Run:
     def _is_iteration_root(self):
         return self.sampling_strategy == "iterative_md" and "iteration_parent" not in self.config
 
+    def execute_stage(self, stage: str, *, execute: bool = False, reviewed_plan: str | Path | None = None,
+                      results: str | Path | None = None, evaluation_root: str | Path | None = None) -> dict[str, Any]:
+        """Execute one prepare, sample_select, dft_label, finetune or validate_export handoff."""
+        from .stages import execute_stage
+
+        return execute_stage(self, stage, execute=execute, reviewed_plan=reviewed_plan,
+                             results=results, evaluation_root=evaluation_root)
+
     def advance(self, *, execute: bool = False, reviewed_plan: str | Path | None = None,
                 results: str | Path | None = None) -> dict[str, Any]:
         """Advance through available stages and stop at human handoffs."""
@@ -1072,6 +1138,10 @@ class Run:
                 report = self._report("validate")
                 return {"next": "complete", "validation_passed": report["passed"],
                         "report": str(self.root / "validate" / "report.json")}
+        if (self.root / "train").is_dir() and self._report("train").get("history_only"):
+            fit = self._report("train")
+            return {"next": "review_validation" if fit["admitted"] else "no_admitted_candidate",
+                    "report": str(self.root / "train" / "report.json"), "backend": self.backend}
         if not (self.root / "diagnose").exists() and self.is_real and not execute and self.inventory["development"]:
             return {"next": "enable_execution", "stage": "diagnose"}
         self.diagnose(execute=execute)

@@ -8,6 +8,7 @@ from ase.stress import full_3x3_to_voigt_6_stress
 from ase.units import GPa
 from scipy.linalg import null_space
 
+from .backends import get_backend
 from .manifest import require
 
 
@@ -417,7 +418,7 @@ def md_job(args):
     started = time_ns()
     settings = md_branch_settings(settings, branch)
     if settings.get("ensemble") == "npt":
-        require(backend == "matris", "NPT sampling requires the MatRIS stress backend")
+        require(get_backend(backend).supports_stress, "NPT sampling requires a stress-capable backend")
         model = dict(model, task="efs")
     calculator = build_calculator(backend, checkpoint, model)
     frames, state = md_windows(geometry(seed_path), calculator, settings,
@@ -426,11 +427,22 @@ def md_job(args):
     return branch["id"], frames, state
 
 
+def _worker_md_job(item):
+    from .trust import accept_worker_pin
+
+    job, pin, managed = item
+    with accept_worker_pin(job[1], pin, managed):
+        return md_job(job)
+
+
 def parallel_md(args, workers):
     from concurrent.futures import ProcessPoolExecutor
     from multiprocessing import get_context
 
     if workers == 1:
         return list(map(md_job, args))
+    from .trust import service_mode, worker_pin
+
+    managed = service_mode()
     with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
-        return list(pool.map(md_job, args))
+        return list(pool.map(_worker_md_job, ((job, worker_pin(job[1]), managed) for job in args)))

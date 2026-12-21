@@ -209,7 +209,7 @@ def _model(check, settings, prefix, backend, *, require_device=True):
     check.allowed(settings, prefix, _TABLE_KEYS["model"].split())
     check.fields(settings, prefix, "device", _text, "a nonempty ASE model device", required=require_device)
     if backend == "mace":
-        check.fields(settings, prefix, "head", _text, "the exact MACE checkpoint head", required=True)
+        check.fields(settings, prefix, "head", _text, "the exact MACE checkpoint head")
     task = _choice(check, settings, prefix, "task", ("ef", "efs"), "ef")
     if task == "efs" and backend in BACKENDS and not BACKENDS[backend].supports_stress:
         check.add(prefix + ".task", f"The {backend} backend does not support the efs task.")
@@ -375,6 +375,9 @@ def _inventory(check, data, real, *, needs_seed, adaptive, default_recipe):
                 rows[name].append((location, row))
             else:
                 check.add(location, "Expected a JSON object.")
+    from .splits import validate_groups
+
+    check.validate("inventory", validate_groups, {key: [row for _, row in records] for key, records in rows.items()})
     checksums = check.table(data, "file_sha256", "inventory.file_sha256")
 
     independent = {}
@@ -567,6 +570,8 @@ def _training_checks(check, config, settings, backend, model, gates):
         _choice(check, settings, "training", key, sorted(choices))
     if backend is None:
         return
+    if settings.get("strategy") == "multihead_replay" and not model.get("head"):
+        check.add("model.head", "Multihead replay requires an explicit target head.")
     check.validate("training.ensemble_seeds", acquisition.ensemble_seeds, config, backend)
     if not check.bad("training"):
         options = check.validate("training", training.options, backend, settings, gates=gates)
@@ -689,9 +694,11 @@ def _inspect(check, config):
             check.add("oracle", "VASP requires a real workflow using the periodic recipe.")
 
     stress = ref.get("stress") is True
-    if (stress or npt) and (backend != "matris" or not recipe or recipe.name != "periodic" or boundary != "XYZ"):
+    if (stress or npt) and (
+            backend not in BACKENDS or not BACKENDS[backend].supports_stress or not recipe
+            or recipe.name != "periodic" or boundary != "XYZ"):
         check.add(f"{oracle}.stress" if stress else "sampling.ensemble",
-                  "Stress and NPT require the periodic recipe, MatRIS backend and XYZ geometry.")
+                  "Stress and NPT require the periodic recipe, a stress-capable backend and XYZ geometry.")
     stress_weight = sections["training"].get("stress_weight")
     if (_positive(stress_weight) or "stress_eV_A3" in gates) and not stress and oracle is not None:
         check.add(f"{oracle}.stress", "Stress training and gates require analytical stress.", f"Set {oracle}.stress = true.")

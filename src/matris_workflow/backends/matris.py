@@ -6,10 +6,11 @@ import numpy as np
 from ase.units import GPa
 
 from ..manifest import require
+from ..trust import verified_path
 
 
 def calculator(checkpoint, settings):
-    with redirect_stdout(sys.stderr):
+    with verified_path(checkpoint) as checkpoint, redirect_stdout(sys.stderr):
         from matris.applications.base import MatRISCalculator
 
         calc = MatRISCalculator(str(checkpoint), task=settings.get("task", "ef"),

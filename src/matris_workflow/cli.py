@@ -1,6 +1,7 @@
 """Command line for the same stage methods exposed by Run."""
 import argparse
 import importlib.util
+import os
 from pathlib import Path
 import shlex
 import sys
@@ -11,9 +12,10 @@ from .backends import available_backends
 from .cli_text import explain_error, render
 from .environment import doctor
 from .example import make_example
-from .manifest import canonical, require
+from .manifest import canonical, load, require
 from .recipes import DEFAULT, get_recipe
 from .run import Run
+from .stages import HANDOFFS
 
 
 TASKS = {
@@ -188,6 +190,56 @@ def parser():
     stage.add_parser("tasks", help="List numbered tasks")
     stage.add_parser("menu", help="Open the interactive task menu")
     stage.add_parser("backends", help="Show supported model backends and profiles")
+    archive = stage.add_parser("archive-run", help="Write a Run handoff and its detached manifest")
+    archive.add_argument("--run", type=Path, required=True)
+    archive.add_argument("--output", type=Path, required=True)
+    archive.add_argument("--run-id")
+    restore = stage.add_parser("restore-run", help="Restore an authenticated Run into an empty directory",
+                               epilog="The worker supplies MLIPTUNE_TRUSTED_RUN_MANIFEST_SHA256.")
+    single = stage.add_parser("stage", help="Execute one scientific handoff")
+    single.add_argument("stage", choices=HANDOFFS)
+    single.add_argument("--reviewed-plan", type=Path)
+    single.add_argument("--results", type=Path)
+    single.add_argument("--evaluation-root", type=Path)
+    single.add_argument("--execute", action="store_true")
+    single.add_argument("--archive-output", type=Path, help="Archive the completed handoff in this worker")
+    single.add_argument("--run-id", help="Stable project ID for --archive-output")
+    for item in (archive, single):
+        item.add_argument("--checkpoint-policy", choices=("selected_only", "all"), default="selected_only",
+                          help="Keep selected models and committee members (default), or all epoch checkpoints")
+    for item in (restore, single):
+        item.add_argument("--run", type=Path, required=True)
+        item.add_argument("--bundle", type=Path, required=item is restore, help="Restore this bundle first")
+        item.add_argument("--expected-run-id")
+        item.add_argument("--expected-round", type=int)
+        item.add_argument("--expected-stage", choices=HANDOFFS)
+        item.add_argument("--max-bytes", type=int, help="Unpacked byte limit for --bundle (default 16 GiB)")
+        parent = item.add_mutually_exclusive_group()
+        parent.add_argument("--expected-parent-archive-sha256")
+        parent.add_argument("--first", action="store_true", help="Require a null parent")
+    scan = stage.add_parser("scan-dimers", help="Measure isolated native-model energy and radial force curves")
+    scan.add_argument("--model", type=Path, required=True)
+    scan.add_argument("--protocol", type=Path, required=True)
+    scan.add_argument("--head")
+    scan.add_argument("--device", default="cpu")
+    validate = stage.add_parser("validate-irradiation", help="Verify independent MD and irradiation evidence")
+    validate.add_argument("--manifest", type=Path, required=True)
+    validate.add_argument("--protocol", type=Path, required=True)
+    validate.add_argument("--evidence", type=Path)
+    split = stage.add_parser("grouped-split", help="Assign complete groups of related input records")
+    split.add_argument("--records", type=Path, required=True)
+    split.add_argument("--seed", type=int, default=0)
+    split.add_argument("--development-fraction", type=float, default=.15)
+    split.add_argument("--evaluation-fraction", type=float, default=.15)
+    export = stage.add_parser("export-lammps", help="Export a trusted native MACE model for LAMMPS",
+                              epilog="The compute process supplies MLIPTUNE_TRUSTED_MODEL_ROOT or "
+                                     "MLIPTUNE_TRUSTED_MODEL_SHA256 independently of the job.")
+    export.add_argument("--model", required=True, type=Path)
+    export.add_argument("--output", required=True, type=Path)
+    export.add_argument("--interface", required=True, choices=("libtorch", "mliap"))
+    export.add_argument("--accelerator", required=True, choices=("cpu", "kokkos"))
+    export.add_argument("--dtype", required=True, choices=("float32", "float64"))
+    export.add_argument("--head")
     advance = stage.add_parser("run", help="Continue the workflow to its next handoff", epilog=(
         "Examples\n"
         "  mlip-tune run --run run\n"
@@ -234,10 +286,23 @@ def parser():
     model.add_argument("--weights", type=Path, help="Pretrained checkpoint; omit for replay")
     model.add_argument("--backend", choices=("matris", "mace"))
     model.add_argument("--head", help="MACE checkpoint head")
+    model.add_argument("--device", default="cpu", metavar="cpu|cuda|cuda:N")
+    training = prepare.add_argument_group("Fine-tuning and optional iterative sampling")
+    training.add_argument("--profiles", nargs="+", choices=("readout", "last_block", "last_two_blocks", "full"))
+    training.add_argument("--epochs", type=int)
+    training.add_argument("--batch-size", type=int)
+    training.add_argument("--energy-weight", type=float)
+    training.add_argument("--stress-weight", type=float)
+    training.add_argument("--sampling", type=Path, help="JSON iterative_md controls, one seed per training file")
+    training.add_argument("--velocity-seed", type=int)
+    training.add_argument("--ensemble-seeds", nargs="+", type=int)
+    training.add_argument("--ensemble-bootstrap", action="store_true", default=None)
+    training.add_argument("--committee-top-fraction", type=float)
     gates = prepare.add_argument_group("Budget and development gates")
     gates.add_argument("--label-budget", type=int, default=8)
     gates.add_argument("--force-gate", type=float, default=.15, help="Development force gate in eV/Å")
     gates.add_argument("--pair-gate", type=float, default=.15, help="Development energy-pair gate in eV")
+    gates.add_argument("--stress-gate", type=float, help="Development stress gate in eV/Å³")
     plan = stage.add_parser("plan").add_subparsers(dest="action", required=True)
     plan.add_parser("propose").add_argument("--run", type=Path, required=True)
     freeze = plan.add_parser("freeze")
@@ -332,6 +397,56 @@ def parser():
 
 def dispatch(args):
     name = args.command
+    if name == "archive-run":
+        from .run_archive import archive_run
+
+        return archive_run(args.run, args.output, run_id=args.run_id, checkpoint_policy=args.checkpoint_policy)
+    if name in ("restore-run", "stage"):
+        from .run_archive import restore_run
+
+        if args.bundle:
+            expected = {}
+            if args.max_bytes is not None:
+                expected["max_bytes"] = args.max_bytes
+            if args.first or args.expected_parent_archive_sha256:
+                expected["expected_parent_archive_sha256"] = args.expected_parent_archive_sha256
+            active = restore_run(args.bundle, args.run, expected_run_id=args.expected_run_id,
+                                 expected_round=args.expected_round, expected_stage=args.expected_stage,
+                                 **expected)
+        else:
+            require(args.max_bytes is None, "--max-bytes requires --bundle")
+            require(not any((args.first, args.expected_parent_archive_sha256, args.expected_run_id,
+                             args.expected_round, args.expected_stage)), "Expected lineage requires --bundle")
+            active = Run(args.run)
+        if name == "restore-run":
+            return {"run": str(active.root)}
+        result = active.execute_stage(args.stage, execute=args.execute, reviewed_plan=args.reviewed_plan,
+                                      results=args.results, evaluation_root=args.evaluation_root)
+        if args.archive_output and (args.stage == "prepare" or result.get("next") != "review_plan"):
+            from .run_archive import archive_run
+
+            result = dict(result, handoff=archive_run(active, args.archive_output, run_id=args.run_id,
+                                                       checkpoint_policy=args.checkpoint_policy))
+        return result
+    if name in ("scan-dimers", "validate-irradiation"):
+        from .irradiation import scan_dimers, validate_irradiation
+        protocol = load(args.protocol)
+        if name == "scan-dimers":
+            return scan_dimers(args.model, composition=protocol["composition"], distances_A=protocol["distances_A"],
+                               device=args.device, head=args.head)
+        return validate_irradiation(args.manifest, protocol=protocol, evidence=args.evidence,
+                                    trusted_evidence_sha256=os.environ.get("MLIPTUNE_TRUSTED_EVIDENCE_SHA256"),
+                                    trusted_reference_sha256=os.environ.get("MLIPTUNE_TRUSTED_REFERENCE_SHA256"))
+    if name == "grouped-split":
+        from .splits import grouped_split
+
+        return grouped_split(load(args.records), seed=args.seed, development_fraction=args.development_fraction,
+                             evaluation_fraction=args.evaluation_fraction)
+    if name == "export-lammps":
+        from .export import export_lammps
+
+        return export_lammps(args.model, args.output, interface=args.interface, accelerator=args.accelerator,
+                             dtype=args.dtype, head=args.head)
     if name == "doctor":
         return doctor(args.config)
     if name == "check":
@@ -350,6 +465,8 @@ def dispatch(args):
     if name == "prepare":
         from .prepare import import_project
 
+        sampling = load(args.sampling) if args.sampling else None
+        require(not args.sampling or isinstance(sampling, dict), "Expected a JSON object for --sampling")
         valence = {}
         for value in args.valence:
             symbol, separator, count = value.partition("=")
@@ -362,7 +479,13 @@ def dispatch(args):
                               oracle=args.oracle, vasp_potcar=args.vasp_potcar,
                               valence=valence, budget=args.label_budget, force_gate=args.force_gate,
                               pair_gate=args.pair_gate, sealed_evaluation=args.sealed_evaluation,
-                              evaluation_manifest=args.evaluation_manifest)
+                              evaluation_manifest=args.evaluation_manifest, device=args.device,
+                              profiles=args.profiles, epochs=args.epochs, batch_size=args.batch_size,
+                              energy_weight=args.energy_weight, stress_weight=args.stress_weight,
+                              stress_gate=args.stress_gate, sampling=sampling,
+                              velocity_seed=args.velocity_seed, ensemble_seeds=args.ensemble_seeds,
+                              ensemble_bootstrap=args.ensemble_bootstrap,
+                              committee_top_fraction=args.committee_top_fraction)
     if name == "label" and args.action == "replay":
         return {"results": str(Run.replay_labels(args.bundle, args.results))}
     if name == "label" and args.action == "script":
@@ -460,6 +583,8 @@ def main(argv=None):
     except (ValueError, OSError, ImportError, KeyError, TypeError, AttributeError) as error:
         print(f"mlip-tune: {explain_error(args, error)}", file=sys.stderr)
         return 2
+    if args.command == "validate-irradiation" and not result["irradiation_validated"]:
+        return 3
     if args.command == "check" and not result["passed"]:
         return 2
     return 3 if result.get("pending") else 0

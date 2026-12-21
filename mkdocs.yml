@@ -84,6 +84,7 @@ plugins:
             Reference: 配置与接口
             Project TOML: 项目配置
             Python API: Python 接口
+            Run handoffs and MACE export: Run 交接与 MACE 导出
             Development preview: 开发版预览
 
 markdown_extensions:
@@ -129,6 +130,7 @@ nav:
   - Reference:
     - Project TOML: project-config.md
     - Python API: python-api.md
+    - Run handoffs and MACE export: run-handoffs.md
     - Development preview: development.md
 
 not_in_nav: |

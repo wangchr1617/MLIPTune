@@ -7,6 +7,8 @@ from matris_workflow import Run
 from matris_workflow._version import __version__
 from matris_workflow.backends import Backend, available_backends as _available_backends
 from matris_workflow.environment import doctor
+from matris_workflow.export import export_lammps
+from matris_workflow.irradiation import scan_dimers, validate_irradiation
 from matris_workflow.errors import (
     ConfigError, GateNotPassedError, IntegrityError, MLIPTuneError, StageOrderError,
 )
@@ -16,11 +18,18 @@ from matris_workflow.oracles import ORACLES as _ORACLES
 from matris_workflow.prepare import import_project as _import_project
 from matris_workflow.preflight import check_config
 from matris_workflow.recipes import RECIPES as _RECIPES
+from matris_workflow.run_archive import archive_run, restore_run
+from matris_workflow.legacy_run import inspect_legacy_run, migrate_legacy_run
+from matris_workflow.splits import grouped_split
+from matris_workflow.trust import TrustPolicy
 
 __all__ = [
-    "__version__", "Run", "make_example", "prepare_project", "doctor", "check_config",
+    "__version__", "Run", "archive_run", "restore_run", "export_lammps", "grouped_split",
+    "inspect_legacy_run", "migrate_legacy_run", "TrustPolicy",
+    "make_example", "prepare_project", "doctor", "check_config",
     "write_scheduler_script", "available_backends", "available_oracles", "available_recipes",
-    "MLIPTuneError", "ConfigError", "StageOrderError", "IntegrityError", "GateNotPassedError",
+    "scan_dimers", "validate_irradiation", "MLIPTuneError", "ConfigError", "StageOrderError",
+    "IntegrityError", "GateNotPassedError",
 ]
 
 
@@ -48,11 +57,18 @@ def prepare_project(
     vasp_potcar: str | Path | None = None, valence: Mapping[str, int | float] | None = None,
     budget: int = 8, force_gate: float = .15, pair_gate: float = .15,
     sealed_evaluation: bool = False, evaluation_manifest: str | Path | None = None,
+    device: str = "cpu", profiles: Sequence[str] | None = None, epochs: int | None = None,
+    batch_size: int | None = None, energy_weight: float | None = None,
+    stress_weight: float | None = None, stress_gate: float | None = None,
+    sampling: Mapping[str, int | float | str] | None = None, velocity_seed: int | None = None,
+    ensemble_seeds: Sequence[int] | None = None, ensemble_bootstrap: bool | None = None,
+    committee_top_fraction: float | None = None,
 ) -> _PreparedProject:
     """Import periodic EXTXYZ splits and return paths and pending requirements.
 
     Use sealed_evaluation to keep independent labels external. With no weights,
-    the prepared project uses the synthetic replay backend.
+    the prepared project uses the synthetic replay backend. By default the
+    input contains stored windows. For iterative_md supply one seed per file.
     """
     try:
         return _import_project(
@@ -61,6 +77,11 @@ def prepare_project(
             reference_protocol=reference_protocol, oracle=oracle, vasp_potcar=vasp_potcar,
             valence=valence, budget=budget, force_gate=force_gate, pair_gate=pair_gate,
             sealed_evaluation=sealed_evaluation, evaluation_manifest=evaluation_manifest,
+            device=device, profiles=profiles, epochs=epochs, batch_size=batch_size,
+            energy_weight=energy_weight, stress_weight=stress_weight, stress_gate=stress_gate,
+            sampling=sampling, velocity_seed=velocity_seed,
+            ensemble_seeds=ensemble_seeds, ensemble_bootstrap=ensemble_bootstrap,
+            committee_top_fraction=committee_top_fraction,
         )
     except MLIPTuneError:
         raise

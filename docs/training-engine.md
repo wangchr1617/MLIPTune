@@ -58,7 +58,7 @@ method and energy convention consistent within each head. The final report
 records the offsets and the energy loss for each epoch. The checkpoint
 keeps the model's native energy convention for inference.
 
-## MatRIS stress loss
+## MatRIS and MACE stress loss {#matris-stress-loss}
 
 For a three-dimensional periodic cell, enable analytical stress in the CP2K
 reference and set a positive stress weight.
@@ -84,9 +84,12 @@ value is recorded for each training epoch. All frames in a stress fit need
 stress labels under the same reference protocol. The default stress weight
 is zero.
 
-MLIPTune enables stress inference and joint training for MatRIS. Existing
-MACE energy and force workflows continue to run. A request for stress with
-MACE or synthetic replay raises a configuration error.
+MatRIS and MACE both implement `supports_stress`. Set `model.task = "efs"` for explicit
+stress requests. The importer selects this task for stress labels or NPT. MACE retains
+the differentiable stress tensor during training. Each pass uses fresh graph tensors,
+including during gradient accumulation. Synthetic replay rejects stress. See the
+[periodic VASP example](run-handoffs.md) for sealed evaluation and [NPT](sampling.md#isotropic-npt-sampling)
+for the restart requirements.
 
 To check the real MatRIS path in a configured runtime, set a trusted
 `MLIPTUNE_MATRIS_WEIGHT` and run
@@ -100,7 +103,7 @@ also count graph conversions with and without the cache.
 
 ```sh
 MLIPTUNE_MATRIS_WEIGHT=/path/to/model.pth.tar \
-MLIPTUNE_MACE_WEIGHT=/path/to/model.model MLIPTUNE_MACE_HEAD=Default \
+MLIPTUNE_MACE_WEIGHT=/path/to/model.model MLIPTUNE_MACE_HEAD=default \
 python -m unittest discover -s tests -p test_training_cache_backends.py
 ```
 

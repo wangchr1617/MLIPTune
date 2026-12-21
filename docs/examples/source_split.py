@@ -13,14 +13,16 @@ records = [
 ]
 # Recorded for these ten trajectories with seed 7.
 saved = {"train": [0, 1, 2, 5, 6, 9], "development": [4, 8], "evaluation": [3, 7]}
-parts = {
+saved_parts = {
     name: sorted(r["id"] for r in records if r["trajectory_id"] in ids)
     for name, ids in saved.items()
 }
 if hasattr(mt, "grouped_split"):
-    assert mt.grouped_split(records, seed=7) == parts
+    parts = mt.grouped_split(records, seed=7)
+    assert parts == saved_parts
     print("Verified with grouped_split")
 else:
+    parts = saved_parts
     print("Plotting saved assignments")
 owner = {key: name for name, keys in parts.items() for key in keys}
 assert len(owner) == sum(map(len, parts.values())) == len(records)

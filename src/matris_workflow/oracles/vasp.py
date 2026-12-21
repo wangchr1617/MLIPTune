@@ -2,6 +2,7 @@
 
 from collections import Counter
 import hashlib
+from itertools import groupby
 import math
 import os
 from pathlib import Path
@@ -266,8 +267,31 @@ def _cell_rows(node, name):
     return [[(field.text or "").strip() for field in row.findall("c")] for row in rows]
 
 
+def _gga_values(nodes):
+    # VASP 6.6.0 can right-pad the GGA field name with ASCII spaces.
+    return [(node.text or "").strip().upper() for node in nodes if node.get("name", "").rstrip(" ") == "GGA"]
+
+
+def _check_plain_pbe(groups):
+    """GGA=PE also appears in hybrids and in dispersion- or Hubbard-corrected runs."""
+    off = {"F", ".FALSE.", "FALSE"}
+    disabled = {"IVDW": {"0"}, "METAGGA": {"--", "NONE", *off},
+                "LDAU": off, "LHFCALC": off, "LUSE_VDW": off, "LVDW": off}
+    seen = set()
+    for group in groups:
+        for node in group.iter():
+            key = node.get("name", "").strip().upper()
+            if node.tag in ("i", "v") and key in disabled:
+                require(node.tag == "i" and key not in seen and
+                        (node.text or "").strip().upper() in disabled[key],
+                        f"Expected plain PBE with {key} disabled and unambiguous")
+                seen.add(key)
+
+
 def _check_parameters(root, spec, atoms, species, order):
     parameters = _one(root, "parameters", "effective parameters")
+    _check_plain_pbe([parameters])
+    _check_plain_pbe(root.findall("incar"))
     expected = {key.upper(): spec[key] for key in ("encut", "ediff", "nelm", "ismear", "sigma", "ispin")}
     expected.update(NSW=0, IBRION=-1, ISYM=0, ISIF=2 if spec["stress"] else 0)
     observed = {}
@@ -284,8 +308,11 @@ def _check_parameters(root, spec, atoms, species, order):
                 f"VASP INCAR echo mismatch: {key}")
         require(math.isclose(number, value, rel_tol=1e-8, abs_tol=1e-12), f"VASP protocol mismatch: {key}")
         observed[key.lower()] = int(number) if type(value) is int else number
-    gga = _one(parameters, ".//i[@name='GGA']", "GGA").text
-    require((gga or "").strip().upper() == "PE", "VASP exchange-correlation protocol mismatch: GGA")
+    gga = _gga_values(parameters.iter("i"))
+    require(len(gga) == 1, f"Expected one VASP GGA, found {len(gga)}")
+    require(gga[0] == "PE", "VASP exchange-correlation protocol mismatch: GGA")
+    echo = _gga_values(root.findall("incar/i"))
+    require(not echo or echo == gga, "VASP INCAR echo mismatch: GGA")
     metadata = _one(root, "atominfo", "atom information")
     labels = _cell_rows(metadata, "atoms")
     symbols = atoms.get_chemical_symbols()
@@ -321,14 +348,22 @@ def _free_energy(node):
     return _number(_one(node, "energy/i[@name='e_fr_energy']", "electronic free energy").text, "free energy")
 
 
-def parse_output(payload, atoms, spec):
+def parse_output(payload, atoms, spec, *, species_order=None):
+    """Bind XML to the native order or the verified contiguous groups of an external POSCAR."""
     _validate_geometry(atoms)
     try:
         root = ET.fromstring(payload)
     except ET.ParseError as error:
         raise ValueError("VASP XML is incomplete or malformed") from error
     require(root.tag == "modeling", "Expected VASP modeling XML")
-    species, order = _ordered_atoms(atoms)
+    if species_order is None:
+        species, order = _ordered_atoms(atoms)
+    else:
+        species = [symbol for symbol, _ in groupby(atoms.get_chemical_symbols())]
+        require(isinstance(species_order, (list, tuple)) and all(isinstance(s, str) for s in species_order)
+                and list(species_order) == species and len(species) == len(set(species)),
+                "External POSCAR species order must match distinct contiguous atom groups")
+        order = range(len(atoms))
     observed = _check_parameters(root, spec, atoms, species, order)
     _check_structure(_one(root, "structure[@name='initialpos']", "initial POSCAR"), atoms, order)
     calculation = _one(root, "calculation", "single-point calculation")
@@ -387,7 +422,7 @@ def import_assets(settings, option, source, real):
     require(real, "VASP import requires --weights")
     imported = {key: settings[key] for key in sorted(ASSET_FIELDS) if key in settings}
     if option is not None:
-        path = option.resolve()
+        path = Path(option).resolve()
         if path.is_file():
             checksum = digest(path)
             require(imported.get("potcar_sha256", checksum) == checksum, "VASP external POTCAR hash mismatch")

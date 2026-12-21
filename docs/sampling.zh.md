@@ -33,7 +33,7 @@ max_energy_change_eV_per_atom = 10.0
 
 ## 各向同性 NPT 采样 {#isotropic-npt-sampling}
 
-请使用 MatRIS 检查点和不含约束的三维周期结构。NPT 使用势函数通过 ASE 返回的应力驱动各向同性 Martyna–Tobias–Klein（MTK）压强调节器，保持晶胞形状不变，允许等比例缩放。
+请使用支持应力的 MatRIS 或 MACE 检查点和不含约束的三维周期结构。NPT 使用势函数通过 ASE 返回的应力驱动各向同性 Martyna–Tobias–Klein（MTK）压强调节器，保持晶胞形状不变，允许等比例缩放。
 
 在已设置检查点、参考方案和数据划分的周期项目中加入以下配置。
 

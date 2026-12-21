@@ -17,20 +17,24 @@ from matris_workflow.backends import get_backend, matris
 class StressTrainingTests(unittest.TestCase):
     def test_validate_stress_configuration_and_capabilities(self):
         self.assertTrue(get_backend("matris").supports_stress)
-        self.assertFalse(get_backend("mace").supports_stress)
+        self.assertTrue(get_backend("mace").supports_stress)
         self.assertNotIn("stress_weight", training.options("matris", {}))
         self.assertEqual(training.options("matris", {"stress_weight": 25.0})["stress_weight"], 25.0)
         for invalid in (True, -1, float("nan"), float("inf"), "5"):
             with (self.subTest(invalid=invalid),
                   self.assertRaisesRegex(ValueError, "stress_weight")):
                 training.options("matris", {"stress_weight": invalid})
-        for mode in ("mace", "replay"):
+        self.assertEqual(training.options("mace", {"stress_weight": 1.0})["stress_weight"], 1.0)
+        for mode in ("replay",):
             with (self.subTest(backend=mode), self.assertRaisesRegex(ValueError, "(?i)stress")):
                 training.options(mode, {"stress_weight": 1.0})
             with (self.subTest(predictor=mode), self.assertRaisesRegex(ValueError, "(?i)stress")):
                 training.predictor(mode, {"device": "cpu"}, "unused", stress=True)
-        with self.assertRaisesRegex(ValueError, "MACE|mace"):
-            training.build_calculator("mace", "unused", {"device": "cpu", "task": "efs"})
+        with patch.object(training, "build_calculator") as build:
+            training.predictor("mace", {"device": "cpu"}, "trusted.model", stress=True)
+            self.assertEqual(build.call_args.args[2]["task"], "efs")
+        with self.assertRaisesRegex(ValueError, "task"):
+            training.build_calculator("mace", "unused", {"device": "cpu", "task": "bad"})
 
     def test_predictor_returns_ase_voigt_and_keeps_existing_pair_interface(self):
         atoms = bulk("Si", "diamond", a=5.42)

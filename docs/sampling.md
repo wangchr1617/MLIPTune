@@ -33,7 +33,7 @@ The workflow standardizes these features within each branch, projects them with 
 
 ## Isotropic NPT sampling
 
-Use a MatRIS checkpoint and an unconstrained three-dimensional periodic structure. NPT uses the potential's ASE stress to drive the isotropic Martyna–Tobias–Klein barostat. The cell shape stays fixed while its scale can change.
+Use a stress-capable MatRIS or MACE checkpoint and an unconstrained three-dimensional periodic structure. NPT uses the potential's ASE stress to drive the isotropic Martyna–Tobias–Klein barostat. The cell shape stays fixed while its scale can change.
 
 Add this to a periodic project that already has a checkpoint, reference protocol, and data splits.
 

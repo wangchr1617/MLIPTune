@@ -13,6 +13,7 @@ from .backends import get_backend
 from .file_lock import file_lock
 from .manifest import child, digest, geometry, require, same_path
 from .recipes.periodic import NoEligibleCandidates
+from .trust import copy_checkpoint
 
 
 def configure(config):
@@ -167,7 +168,7 @@ def _create_round(campaign, previous, index):
         inventory.setdefault("replay_pairs", []).extend(selected["pairs"])
 
         weights = history / checkpoint.name
-        shutil.copyfile(checkpoint, source / weights)
+        copy_checkpoint(checkpoint, source / weights)
         config["model"].update(weights=str(weights), sha256=lineage["checkpoint_sha256"])
         oracle = previous.oracle
         oracle.carry_assets(config[oracle.NAME], previous.root / "inputs" / "assets", directory, history)
@@ -176,14 +177,14 @@ def _create_round(campaign, previous, index):
             config["selection"]["members"] = []
             for member in members:
                 weights = history / Path(member["candidate"]).name
-                shutil.copyfile(child(previous.root / "train", member["candidate"]), source / weights)
+                copy_checkpoint(child(previous.root / "train", member["candidate"]), source / weights)
                 config["selection"]["members"].append(dict(config["model"], weights=str(weights),
                     backend=previous.backend, **_member_lineage(member)))
         else:
             for position, member in enumerate(config.get("selection", {}).get("members", []), 1):
                 filename = str(position) + get_backend(member["backend"]).suffix
                 member["weights"] = str(history / ("committee-" + filename))
-                shutil.copyfile(previous.root / "inputs" / "committee" / filename, source / member["weights"])
+                copy_checkpoint(previous.root / "inputs" / "committee" / filename, source / member["weights"])
         return type(campaign)._initialize(config, inventory, source, rounds / f"{index:03d}")
 
 
@@ -306,6 +307,13 @@ def _terminal_step(run, decision):
     return dict(step, stop_reason=reason, continuation=str(run.root / "continuation" / "report.json"))
 
 
+def stop_empty(current, error):
+    spent = current.config.get("iteration_parent", {}).get("labels_spent", 0)
+    return current._publish("continuation", ["plan", "sample"], lambda _: {
+        "action": "stop", "stop_reason": "no_eligible_candidates", "detail": str(error),
+        "labels_spent": spent, "labels_remaining": current.config["sampling"]["total_label_budget"] - spent})
+
+
 def _advance_adaptive(campaign, current, index, total, *, execute, reviewed_plan, results):
     if (current.root / "continuation").exists():
         decision = current._report("continuation")
@@ -313,10 +321,7 @@ def _advance_adaptive(campaign, current, index, total, *, execute, reviewed_plan
         try:
             step = current._advance_round(execute=execute, reviewed_plan=reviewed_plan, results=results)
         except NoEligibleCandidates as error:
-            spent = current.config.get("iteration_parent", {}).get("labels_spent", 0)
-            decision = current._publish("continuation", ["plan", "sample"], lambda _: {
-                "action": "stop", "stop_reason": "no_eligible_candidates", "detail": str(error),
-                "labels_spent": spent, "labels_remaining": current.config["sampling"]["total_label_budget"] - spent})
+            decision = stop_empty(current, error)
         else:
             if step["next"] not in ("review_validation", "no_admitted_candidate"):
                 return current, index, step

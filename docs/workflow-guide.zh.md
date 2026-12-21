@@ -64,7 +64,7 @@ assert run.validate()["passed"]
 
 ## 真实计算 {#real-runs}
 
-从 W12 的 [MatRIS 模板](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/project.toml)或 [MACE 模板](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/mace.toml)和[数据清单](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/inventory.json)入手。路径相对于项目文件，需自行提供本地模型检查点、CP2K 资源和参考数据。其他体系参见[计算方案](recipes.md)。用 `mlip-tune check --config project.toml` 核对输入和配置，用 `mlip-tune doctor --config project.toml` 检查运行环境。按[已验证的步骤安装 MatRIS](matris.md)，或用 `python -m pip install 'mlip-tune[mace]'` 安装 MACE 依赖。请明确指定 MACE 检查点的输出头。MACE-MH-1 模板从 `omat_pbe` 头开始。正式使用前，在目标平台核验配置。
+从 W12 的 [MatRIS 模板](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/project.toml)或 [MACE 模板](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/mace.toml)和[数据清单](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/inventory.json)入手。路径相对于项目文件，需自行提供本地模型检查点、CP2K 资源和参考数据。其他体系参见[计算方案](recipes.md)。用 `mlip-tune check --config project.toml` 核对输入和配置，用 `mlip-tune doctor --config project.toml` 检查运行环境。按[已验证的步骤安装 MatRIS](matris.md)，或用 `python -m pip install 'mlip-tune[mace]'` 安装 MACE 依赖。可自动识别 MACE 的唯一输出头。多头检查点须明确指定头名并区分大小写。MACE-MH-1 模板从 `omat_pbe` 头开始。正式使用前，在目标平台核验配置。
 
 - **环境**。若主机需要设置 shell 变量，将 [`.env.example`](https://github.com/wangchr1617/MLIPTune/blob/main/.env.example) 复制为 `.env`，修改后用 `. ./.env` 加载。CLI 从 TOML 读取项目配置，`PLUMED_KERNEL` 等变量由 shell 提供。
 - **结构**。每个 EXTXYZ 文件放一个构型，原子具有唯一整数 `atom_id`，采样起始结构还需布尔字段 `mobile`。W12 模板假定体系在 XY 方向周期、电中性且为闭壳层。逐个结构核对参与反应的原子 ID。
@@ -98,7 +98,7 @@ sh label-pack/run_case.sh "$case_id" "$PWD/results" mpiexec -n 32 cp2k.psmp
 
 小周期晶胞可在 `[cp2k]` 用 `kpoints = [6, 6, 6]` 和可选的 `gamma_centered = true` 指定电子积分网格。收集程序对照冻结方案核验日志中的实际网格和截断参数。默认沿用只取 Γ 点的电子结构计算。请针对目标性质做网格收敛测试。声子位移报告另行记录位移（Å）与 CP2K 输入、输出哈希。
 
-VASP 详见[输入与收集检查](reference.md#vasp)。三维周期参考计算可设置 `[cp2k].stress = true` 请求解析应力。程序将 CP2K 压力张量换算为以拉伸为正的 ASE 应力（eV/Å³），并记录符号约定。MatRIS 可用 `[training].stress_weight` 将应力纳入拟合。
+VASP 详见[输入与收集检查](reference.md#vasp)。三维周期参考计算可设置 `[cp2k].stress = true` 请求解析应力。程序将 CP2K 压力张量换算为以拉伸为正的 ASE 应力（eV/Å³），并记录符号约定。MatRIS 和 MACE 可用 `[training].stress_weight` 将应力纳入拟合。
 
 | 运行目录内的报告 | 核对内容 |
 | --- | --- |

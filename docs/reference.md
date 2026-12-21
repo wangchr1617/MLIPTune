@@ -55,7 +55,7 @@ compares the 8 × 8 × 8 mesh with 6 × 6 × 6 and 10 × 10 × 10 at the straine
 center. The maintainers archive the original logs, tolerances and frozen input decks
 separately. The public [stress tests](https://github.com/wangchr1617/MLIPTune/blob/main/tests/test_cp2k_stress.py) exercise stress parsing and conversion.
 
-For a stress-aware MatRIS run, use the same CP2K protocol for training,
+For a stress-aware MatRIS or MACE run, use the same CP2K protocol for training,
 development, and independent reference labels. Set the stress training and
 validation weights in the MLIPTune project. The CP2K key only controls the
 reference output.
@@ -100,3 +100,7 @@ tension-positive ASE stress in eV/Å³, ordered `xx yy zz yz xz xy`.
 See the [VASP stress convention](https://vasp.at/wiki/ISIF).
 
 In the development collector, the XML field name `GGA` may have trailing ASCII spaces. The effective parameters must still contain exactly one such field with value `PE`. If the INCAR echo includes it, it must agree. For duplicate or conflicting entries, verify the original inputs and output together before accepting the label.
+
+For plain PBE, the parser rejects active or ambiguous `IVDW`, `LDAU`, `LHFCALC`, `METAGGA`, `LUSE_VDW` and `LVDW` settings in effective parameters or in the INCAR echo. A PBE calculation with dispersion, a Hubbard correction or a hybrid functional needs a separate reference protocol.
+
+Native VASP jobs use the alphabetically grouped order from the frozen POSCAR. For an external POSCAR verified against its original input and PAW digests, pass its actual contiguous groups to `matris_workflow.oracles.vasp.parse_output(payload, atoms, spec, species_order=["Si", "Ge"])`. The symbols in `atoms` must already follow that order. Each species can occur in only one group. The parser still checks XML species and counts, PAW valences, cell and coordinates, and returns forces in the supplied atom order. The argument cannot authenticate an external input file.
