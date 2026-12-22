@@ -104,6 +104,14 @@ class VaspOracleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PBE"):
             vasp.parse_output(XML.tostring(doc), self.atoms, self.spec)
 
+    def test_public_vasp_reference_matches_ase_units(self):
+        from mlip_tune.integration import parse_vasp_output, vasp_reference_protocol
+        protocol = vasp_reference_protocol(self.settings | {"valence": {"Si": 4}})
+        xml = XML.tostring(xml_fixture(self.atoms))
+        obs = parse_vasp_output(xml, self.atoms, protocol, species_order=["Si"])
+        self.assertEqual(obs["atom_ids"], [17, 6])
+        np.testing.assert_allclose(obs["stress"], np.array([3, 6, 9, 2, 5, -4]) * 0.1 * GPa)
+
     def test_selection_and_ase_stress(self):
         self.assertIs(get_oracle({"oracle": "vasp", "vasp": self.settings}), vasp)
         obs = vasp.parse_output(XML.tostring(xml_fixture(self.atoms)), self.atoms, self.spec)

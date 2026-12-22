@@ -106,10 +106,66 @@ def _relative(directory, filename):
     return directory / filename
 
 
+def _cell(value):
+    require(isinstance(value, list) and len(value) == 3 and all(
+        isinstance(row, list) and len(row) == 3 and all(_number(x) == x for x in row)
+        for row in value), "Expected three cell vectors in Å")
+    matrix = np.asarray(value, dtype=float)
+    _positive(float(abs(np.linalg.det(matrix))))
+    return matrix
+
+
+def irradiation_scope(protocol: dict, *, composition: dict[str, int], energies_eV,
+                      time_step_fs: float, steps: int, temperature_K=None, cell_A=None) -> dict:
+    """Compare requested conditions with a protocol, never grant scientific approval.
+
+    coverage describes the collision grid only. tde_coverage additionally tests
+    the MD window, composition, initial temperatures and actual periodic cell.
+    A dimer box is not a crystal. Evidence and physical convergence are separate.
+    """
+    _pairs(composition)
+    require(type(steps) is int and steps > 0, "Expected a positive step count")
+    dt = _positive(time_step_fs)
+    duration = _positive(steps * dt)
+    energies = sorted({_number(e) for e in energies_eV})
+    require(energies and energies[0] >= 0, "Expected non-negative recoil energies")
+    positive = {e for e in energies if e > 0}
+    gaps = []
+    if not positive or not positive.issubset(_positive(x) for x in protocol.get("collision_energies_eV", [])):
+        gaps.append("collision_energies_eV")
+    if dt not in [_positive(x) for x in protocol.get("dt_fs", [])]:
+        gaps.append("dt_fs")
+    coverage = not gaps
+    if composition != protocol.get("composition"):
+        gaps.append("composition")
+    else:
+        _pairs(protocol["composition"])
+    md = protocol.get("md", {})
+    if md.get("ensemble") != "nve":
+        gaps.append("ensemble")
+    if "duration_fs" not in md or duration > _positive(md["duration_fs"]) + 1.e-9:
+        gaps.append("duration_fs")
+    if "timestep_fs" not in md or dt > _positive(md["timestep_fs"]):
+        gaps.append("timestep_fs")
+    temperatures = temperature_K if isinstance(temperature_K, list) else [temperature_K]
+    if (not temperatures or None in temperatures or not {"temperature_K", "temperature_tolerance_K"} <= md.keys()
+            or not all(_number(t) >= 0 and abs(t - _positive(md["temperature_K"]))
+                       <= _positive(md["temperature_tolerance_K"]) for t in temperatures)):
+        gaps.append("temperature_K")
+    if (cell_A is None or "cell_A" not in md
+            or not np.allclose(_cell(cell_A), _cell(md["cell_A"]), rtol=0., atol=1.e-8)):
+        gaps.append("cell_A")
+    return dict(energies_eV=energies, time_step_fs=dt, duration_fs=duration, coverage=coverage,
+                tde_coverage=not gaps, gaps=gaps)
+
+
 def _md(protocol, data):
     settings = protocol["md"]
     require(data["ensemble"] == settings["ensemble"] and data["ensemble"] in ("nvt", "nve", "npt"),
             "MD ensemble mismatch")
+    if "cell_A" in settings:
+        require(np.allclose(_cell(settings["cell_A"]), _cell(data.get("cell_A")), rtol=0., atol=1.e-8),
+                "MD initial cell mismatch")
     times = data["time_fs"]
     require(len(times) >= 3 and all(_number(t) == t for t in times)
             and math.isclose(times[-1], _positive(settings["duration_fs"]))

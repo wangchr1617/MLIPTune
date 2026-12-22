@@ -173,6 +173,10 @@ def render(args: Namespace, result: dict) -> str:
     lines = [f"{'[x]' if good else '[ ]'} {title}"]
     if command in ("status", "summary", "run"):
         _run_report(lines, result)
+    elif command == "quarantine-feedback":
+        _add_fields(lines, result, {"status": "Disposition", "candidates": "Unique candidates",
+                                    "duplicates": "Duplicate sites", "exclusions_checked": "Exclusions",
+                                    "output": "Review directory"})
     elif command == "check":
         _add_fields(lines, result, {"config": "Configuration"})
         for issue in result["issues"]:

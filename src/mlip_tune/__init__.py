@@ -7,8 +7,9 @@ from matris_workflow import Run
 from matris_workflow._version import __version__
 from matris_workflow.backends import Backend, available_backends as _available_backends
 from matris_workflow.environment import doctor
+from matris_workflow.feedback import quarantine_feedback
 from matris_workflow.export import export_lammps
-from matris_workflow.irradiation import scan_dimers, validate_irradiation
+from matris_workflow.irradiation import irradiation_scope, scan_dimers, validate_irradiation
 from matris_workflow.errors import (
     ConfigError, GateNotPassedError, IntegrityError, MLIPTuneError, StageOrderError,
 )
@@ -28,7 +29,8 @@ __all__ = [
     "inspect_legacy_run", "migrate_legacy_run", "TrustPolicy",
     "make_example", "prepare_project", "doctor", "check_config",
     "write_scheduler_script", "available_backends", "available_oracles", "available_recipes",
-    "scan_dimers", "validate_irradiation", "MLIPTuneError", "ConfigError", "StageOrderError",
+    "quarantine_feedback", "irradiation_scope", "scan_dimers", "validate_irradiation",
+    "MLIPTuneError", "ConfigError", "StageOrderError",
     "IntegrityError", "GateNotPassedError",
 ]
 

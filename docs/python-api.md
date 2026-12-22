@@ -23,8 +23,83 @@ The bundled replay examples use ASE and synthetic references.
 | `TrustPolicy(...).activate()` | Restrict model loading and Run authentication in a compute worker |
 | `export_lammps(model, output, **options)` | Convert a trusted MACE checkpoint for the chosen LAMMPS runtime |
 | `scan_dimers(model, **options)`, `validate_irradiation(export_manifest, **options)` | Measure dimer curves and verify MD and collision evidence |
+| `quarantine_feedback(bundle, output, **options)` | Check candidate geometries and produce a private review index |
+| `irradiation_scope(protocol, **conditions)` | Report where a requested recoil is outside documented conditions |
 
 See [Run handoffs and MACE export](run-handoffs.md) for the worker contract and examples.
+
+## Interfaces for workflow tools
+
+Import the following names from `mlip_tune.integration`. A client supplies
+its own scheduler and permission checks. Drivers for standalone Python, CLI
+and other platforms can consume the same periodic references.
+
+| Function | Contract |
+| --- | --- |
+| `geometry(path)`, `geometry_id(atoms)`, `unordered_geometry_id(atoms)` | Read one EXTXYZ geometry with stable integer atom IDs. Compute a wrapped ID and a site ID independent of atom numbering. |
+| `source_groups(record)`, `checked_label(...)` | Normalize split provenance and check a reference against the corresponding atoms. |
+| `vasp_reference_protocol(settings)`, `parse_vasp_output(xml, atoms, spec, species_order=...)` | Verify a periodic VASP PBE reference. Preserve the requested species order and electronic free energy convention. |
+| `cp2k_reference_protocol(settings, periodic="XYZ")`, `cp2k_deck(atoms, spec, valence=...)`, `parse_cp2k_output(log, atoms, spec, include_protocol=True)` | Freeze the CP2K settings, reproduce the input, and verify observed settings against the requested reference. |
+| `mace_runtime()`, `development_predictions(run, report)` | Restore MACE import state on exit and, in an authorized worker, obtain development frames and a predictor for a verified candidate. |
+
+Reference tools must preserve units (eV, eV/Å, tensile stress in eV/Å³ in
+xx, yy, zz, yz, xz, xy order). Keep labels from different electronic protocols
+separate. Verify the installed artifact digest when testing unreleased builds.
+
+### Recoil candidate quarantine
+
+An optional producer such as TDEkit can supply one search trajectory as
+`feedback.json` (up to 4 MiB) and `candidates.extxyz` (up to 64 MiB).
+No consumer-side import of the producer is required.
+
+```sh
+mlip-tune quarantine-feedback /path/to/bundle --output review --json
+```
+
+Supply `--manifest-sha256` to check a separately obtained sidecar digest.
+Repeat `--exclude-sha256` for protected run, dataset, trajectory and geometry
+identities supplied through metadata alone. An empty exclusion list provides
+no cross-project overlap check. Never pass test labels to this command.
+
+The v1 JSON object has `kind="recoil_candidates"`, `schema_version=1`,
+`split="candidate"`, `dataset_sha256` and a `frames` list. The geometry
+file contains only species and Cartesian positions in Å (2–4096 atoms per frame) with a right-handed
+periodic lattice. For each frame, record a consecutive zero-based `frame_index`,
+original `source_frame`, `trajectory_sha256`, `run_sha256`, `potential_sha256`,
+unit Cartesian `direction`, `energy_eV`, `time_fs`, `seed`, `min_distance_A`,
+`uncertainty_eV_A` (nullable) and a `reason` of `high_energy`, `short_range`
+or `uncertain`. Uncertain frames need a finite nonnegative uncertainty.
+The reason, seed and uncertainty are producer annotations. Verify them
+independently before selection.
+
+The new directory preserves both original files and a `review.json` index
+with `status="review_required"`. Frames with repeated wrapped atomic sites
+carry `duplicate_of` pointing to the first frame. Keep each run and trajectory
+together when reviewing candidates across bundles. The intact bundle cannot
+be passed directly to project preparation. The importer cannot detect
+metadata stripped from an arbitrary geometry file. It never assigns a split,
+spends a label budget or promotes data to training. Subsequent selection and
+labelling require a separate review and budget decision.
+
+### Physical coverage
+
+Call `mlip_tune.irradiation_scope(protocol, composition=..., energies_eV=...,
+time_step_fs=..., steps=..., temperature_K=..., cell_A=...)` to compare a
+requested recoil with the reviewed parameter domain. Include both search
+and verification energies and every initial thermal temperature.
+`coverage` compares positive energies and time step with the collision grid.
+`tde_coverage` also requires the fixed-cell NVE ensemble, exact composition and counts, a duration and
+step within the MD window, temperatures in the MD tolerance, and a matching
+3 × 3 initial periodic cell in Å. Check `gaps` for missing conditions.
+If `protocol.md.cell_A` is supplied, the independently pinned MD evidence
+must include matching `md.cell_A`. A dimer box length cannot substitute for
+the crystal cell. Legacy protocols without crystal vectors cannot attest
+full TDE conditions.
+
+Even full parameter coverage leaves two independent gates in
+`validate_irradiation` for MD and irradiation evidence. Confirm defect
+classification, elapsed-time and cell-size convergence, angular sampling
+and statistical uncertainty before interpreting a threshold.
 
 ## Import and train
 

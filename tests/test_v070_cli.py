@@ -10,7 +10,7 @@ from unittest.mock import patch
 from matris_workflow.cli import TASKS, main, parser
 from matris_workflow.cli_text import render
 from matris_workflow.manifest import canonical
-from mlip_tune import Run, make_example
+from mlip_tune import Run, __version__, make_example
 
 
 class Terminal(StringIO):
@@ -33,7 +33,7 @@ def invoke(*args: str, tty: bool = False) -> tuple[int, str, str]:
 class ModernCLITests(unittest.TestCase):
     def test_version_aliases_and_grouped_help(self):
         for flag in ("--version", "-V"):
-            self.assertEqual(invoke(flag), (0, "mlip-tune 0.7.0\n", ""))
+            self.assertEqual(invoke(flag), (0, f"mlip-tune {__version__}\n", ""))
         for argv, heading in ((("prepare",), "Data splits"),
                               (("label", "script"), "Scheduler resources"),
                               (("plot", "diagnostics"), "Diagnostic selection"),

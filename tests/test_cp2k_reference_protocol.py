@@ -32,6 +32,15 @@ class CP2KReferenceProtocolTests(unittest.TestCase):
             + scaffold.replace("1 Broyden 0.08", "1 Kerker/Diag.0.08")
         )
 
+    def test_public_protocol_reproduces_input_and_log(self):
+        from mlip_tune.integration import cp2k_deck, cp2k_reference_protocol, parse_cp2k_output
+        settings = dict(cutoff=300, rel_cutoff=40, kpoints=[4, 4, 4], gamma_centered=True)
+        protocol = cp2k_reference_protocol(settings, periodic="XYZ")
+        self.assertEqual(cp2k_deck(self.atoms, protocol, valence={"Si": 4}),
+                         cp2k.deck(self.atoms, self.spec, valence={"Si": 4}))
+        self.assertEqual(parse_cp2k_output(self.log, self.atoms, protocol, include_protocol=True),
+                         cp2k.parse_output(self.log, self.atoms, self.spec, include_protocol=True))
+
     def test_charge_and_spin_are_frozen_and_rendered(self):
         spec = cp2k.reference_protocol({"charge": 1, "multiplicity": 2}, periodic="XYZ")
         self.assertEqual({k: spec[k] for k in ("charge", "multiplicity", "uks")},

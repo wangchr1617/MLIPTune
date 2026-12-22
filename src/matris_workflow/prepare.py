@@ -157,6 +157,8 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
     paths = {role: [Path(path).resolve() for path in sources] for role, sources in roles.items()}
     flat = [path for sources in paths.values() for path in sources]
     require(paths["train"] and len(flat) == len(set(flat)), "Provide distinct EXTXYZ files for each input")
+    require(not any(path.name == "candidates.extxyz" and (path.parent / "feedback.json").exists()
+                    for path in flat), "Recoil candidates require separate review before project import")
     sources = {}
     require(not (real and service_mode() and sealed_evaluation and not evaluation_manifest),
             "Service-side sealed evaluation requires an external manifest")

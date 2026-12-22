@@ -98,6 +98,20 @@ class IrradiationTests(unittest.TestCase):
         self.assertEqual(accepted["evidence"]["energy_range_eV"], [50., 50.])
         self.assertEqual(load(self.manifest)["evidence"], {})
 
+    def test_md_cell_claim_requires_matching_evidence(self):
+        cell = [[10., 0., 0.], [0., 10., 0.], [0., 0., 10.]]
+        self.protocol["md"]["cell_A"] = cell
+        data = load(self.evidence)
+        data["protocol_sha256"] = sha256(canonical(self.protocol)).hexdigest()
+        save(self.evidence, data)
+        self.assertFalse(self.review()["md_validated"])
+        data["md"]["cell_A"] = cell[::-1]
+        save(self.evidence, data)
+        self.assertFalse(self.review()["md_validated"])
+        data["md"]["cell_A"] = cell
+        save(self.evidence, data)
+        self.assertTrue(self.review()["md_validated"])
+
     def test_independent_validation_paths_and_no_self_certification(self):
         for option in (dict(evidence=None), dict(trusted_evidence_sha256=None),
                        dict(trusted_evidence_sha256="f"*64),

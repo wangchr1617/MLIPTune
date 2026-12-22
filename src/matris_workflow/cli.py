@@ -190,6 +190,11 @@ def parser():
     stage.add_parser("tasks", help="List numbered tasks")
     stage.add_parser("menu", help="Open the interactive task menu")
     stage.add_parser("backends", help="Show supported model backends and profiles")
+    feedback = stage.add_parser("quarantine-feedback", help="Index unlabelled recoil candidates for human review")
+    feedback.add_argument("bundle", type=Path)
+    feedback.add_argument("--output", type=Path, required=True)
+    feedback.add_argument("--manifest-sha256", help="Independent pin for feedback.json")
+    feedback.add_argument("--exclude-sha256", action="append", default=[], help="Protected source or geometry digest")
     archive = stage.add_parser("archive-run", help="Write a Run handoff and its detached manifest")
     archive.add_argument("--run", type=Path, required=True)
     archive.add_argument("--output", type=Path, required=True)
@@ -397,6 +402,11 @@ def parser():
 
 def dispatch(args):
     name = args.command
+    if name == "quarantine-feedback":
+        from .feedback import quarantine_feedback
+
+        return quarantine_feedback(args.bundle, args.output, manifest_sha256=args.manifest_sha256,
+                                   exclude_sha256=args.exclude_sha256)
     if name == "archive-run":
         from .run_archive import archive_run
 

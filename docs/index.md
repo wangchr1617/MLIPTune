@@ -55,4 +55,4 @@ Check the training report for `admitted: true` and the validation report for `pa
 
 See the [development preview](development.md) for Run handoffs, MACE stress fitting, LAMMPS export and offline checkpoint migration.
 
-The [Run handoff guide](run-handoffs.md) covers MACE stress fitting, sealed evaluation and LAMMPS export. Export alone leaves both validation flags false. For old hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07). These additions require the corresponding source checkout. The package version alone cannot distinguish it from the 0.7.0 release.
+The [Run handoff guide](run-handoffs.md) covers MACE stress fitting, sealed evaluation and LAMMPS export. Export alone leaves both validation flags false. For old hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07). This development build reports `0.8.0.dev1` via `mlip-tune --version`. Earlier development builds shared the `0.7.0` release number, so check their interfaces before use.
