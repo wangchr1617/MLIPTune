@@ -30,7 +30,7 @@ Configuration checking and runtime inspection can be run in either order.
 
 | Setting | Common values |
 | --- | --- |
-| `recipe` | `periodic` or `w12_chloride` |
+| `recipe` | `periodic` for general periodic systems. Omit for the chloride interface recipe |
 | `mode` | `real` or `replay` |
 | `oracle` | `cp2k` (default) or `vasp` |
 | `inventory`, `label_budget` | Data inventory path and maximum new labels in one round |

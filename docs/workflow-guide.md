@@ -1,5 +1,7 @@
 # Running an MLIPTune workflow
 
+For periodic crystals, [import trajectories](prepare.md) in separate training, development and independent groups. Choose [MACE](mace.md) or [MatRIS](matris.md), review the sampling budget and request only missing labels. Select a candidate on the development set and reserve independent scoring for the final check.
+
 ## Terminal and script output
 
 The CLI defaults to readable summaries on a terminal and canonical JSON when
@@ -36,6 +38,15 @@ Run `mlip-tune` in a terminal to open the menu. Choose a group to see its tasks,
 | 601 | `validate` |
 | 701 / 702 / 703 | `plot forces` / `plot pca` / `plot diagnostics` |
 
+Several operations use named commands only. Append `--help` to inspect the inputs before running one.
+
+| Operation | Commands | Guide |
+| --- | --- | --- |
+| Split related records | `grouped-split` | [Source groups](source_split.md) |
+| Transfer a Run | `archive-run`, `restore-run`, `stage` | [Handoffs](run-handoffs.md) |
+| Inspect repulsion and convert a checkpoint | `scan-dimers`, `export-lammps`, `validate-irradiation` | [MACE](mace.md) |
+| Review unlabelled frames | `quarantine-feedback` | [Candidate quarantine](python-api.md#recoil-candidate-quarantine) |
+
 Some tasks take a subtask number followed by a value. Add `--help` after the subtask number to see its options.
 
 ```sh
@@ -53,7 +64,7 @@ Run this replay in a separate fresh directory. The calculator returned by
 ```python
 from mlip_tune import Run, make_example
 
-run = Run.initialize(make_example("demo"), "run")
+run = Run.initialize(make_example("demo", recipe="periodic"), "run")
 run.diagnose()
 run.propose()
 run.freeze(run.root / "propose" / "report.json")
@@ -72,11 +83,11 @@ See the [Python API guide](python-api.md) for import, ASE consumption, and error
 
 ## Real runs
 
-Start with the W12 [MatRIS template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/project.toml) or [MACE template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/mace.toml) and the [data inventory](https://github.com/wangchr1617/MLIPTune/blob/main/examples/w12/inventory.json). Use paths relative to the project file and supply local model checkpoints, CP2K assets, and reference data. For other systems, see [Scientific recipes](recipes.md). Run `mlip-tune check --config project.toml` to verify input files and configuration, and `mlip-tune doctor --config project.toml` to inspect the runtime. Use the [tested MatRIS installation](matris.md), or install MACE dependencies with `python -m pip install 'mlip-tune[mace]'`. MACE infers a unique head. For multiple heads, specify the exact case-sensitive name. The MACE-MH-1 template uses `omat_pbe` as a starting head. Validate the target configuration on your site before production use.
+For chloride interfaces start with the [MatRIS template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/project.toml) or [MACE template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/mace.toml) and the [data inventory](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/inventory.json). Both templates omit `recipe` to use the default chloride interface protocol. Use paths relative to the project file and supply local model checkpoints, CP2K assets, and reference data. For other systems, see [Scientific recipes](recipes.md). Run `mlip-tune check --config project.toml` to verify input files and configuration, and `mlip-tune doctor --config project.toml` to inspect the runtime. Use the [tested MatRIS installation](matris.md), or install MACE dependencies with `python -m pip install 'mlip-tune[mace]==0.8.0'`. MACE infers a unique head. For multiple heads, specify the exact case-sensitive name. The MACE-MH-1 template uses `omat_pbe` as a starting head. Validate the target configuration on your site before production use.
 
 - **Environment.** If the host needs shell settings, copy [`.env.example`](https://github.com/wangchr1617/MLIPTune/blob/main/.env.example) to `.env`, edit it, and load it with `. ./.env`. The CLI reads project settings from TOML. Your shell supplies variables such as `PLUMED_KERNEL`.
-- **Structures.** Use one structure per EXTXYZ file, with unique integer `atom_id` values and a boolean `mobile` field on sampling seeds. The W12 template assumes XY periodicity and a neutral, closed-shell system. Check the reaction atom IDs against each input structure.
-- **Reference data.** Use the same [reference protocol](reference.md) across labels. See `run/labels/<case>/label.json` for the accepted format, including geometry and asset hashes, energy in eV, and forces in eV/angstrom. Split periodic data by trajectory or another independent group. For W12, preserve the water-network split. Record the independent label hashes in the inventory and keep the labels with the evaluator.
+- **Structures.** Use one structure per EXTXYZ file, with unique integer `atom_id` values and a boolean `mobile` field on sampling seeds. The chloride interface template assumes XY periodicity and a neutral, closed-shell system. Check the reaction atom IDs against each input structure.
+- **Reference data.** Use the same [reference protocol](reference.md) across labels. See `run/labels/<case>/label.json` for the accepted format, including geometry and asset hashes, energy in eV, and forces in eV/angstrom. Split periodic data by trajectory or another independent group. For chloride interfaces, preserve the water-network split. Record the independent label hashes in the inventory and keep the labels with the evaluator.
 - **Execution.** Add `--execute` to `diagnose`, `sample`, `select` (committee), `train`, and `validate` for real runs, or pass `execute=True` in Python. Independent scoring also needs `--evaluation-root`. The guided `run` command pauses for plan review, reference results, and independent validation. Resume with `--reviewed-plan`, `--results`, or `--execute` as indicated in its output.
 
 For periodic solids, turn EXTXYZ trajectories and existing reference labels into a project with [`mlip-tune prepare`](prepare.md). The [periodic example](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml) shows the project format. Periodic runs support phonon displacements, one-shot parallel MD, and multibranch MD with checkpoint updates at fixed intervals. See the [strategy settings](strategies.md) for dynamic committees and MACE multihead replay.
@@ -85,7 +96,7 @@ For three-dimensional MatRIS runs, try the [Si stress and NPT template](https://
 
 ### Fine-tuning
 
-DFT errors on the development set guide the W12 plan. The default sampler uses PLUMED for restrained optimization in each reaction window. Use `[sampling].strategy = "trajectory_pool"` to import windows from precalculated trajectory branches. State checks and farthest-point sampling in PCA space select frames to label. [Strategy settings](strategies.md) shows how to add a force-disagreement filter, train with or without historical labels, and constrain parameter drift.
+DFT errors on the development set guide the chloride interface plan. The default sampler uses PLUMED for restrained optimization in each reaction window. Use `[sampling].strategy = "trajectory_pool"` to import windows from precalculated trajectory branches. State checks and farthest-point sampling in PCA space select frames to label. [Strategy settings](strategies.md) shows how to add a force-disagreement filter, train with or without historical labels, and constrain parameter drift.
 
 Task **501** shows the frame and energy-pair counts, missing labels, and update budget without loading the model. For real runs, task **502** uses `[training].profiles` to compare training the readout (`readout`), the readout and last interaction block (`last_block`), the readout and last two interaction blocks (`last_two_blocks`), or the full model (`full`). All profiles start from the same checkpoint and use the same training data, settings, and update order.
 
@@ -130,24 +141,11 @@ mlip-tune -task 702 1 --run run --output plots/selection
 | --- | --- |
 | 701 1 / 701 2 | Force components before and after fine-tuning on the development or training set |
 | 701 3 | The same comparison on an independent set after task 601 has scored it |
-| 701 4 | Archived W12 MatRIS predictions against the original CP2K forces |
 | 702 1 | Candidate, selected, and reused windows in each PCA layer |
 | 702 2 | One named layer, passed as the next argument. Find names in `select/report.json` under `projection`. |
-| 702 3 | An FPS coverage preview on the archived W12 windows |
 
 Real-run force plots (701 1–3) recompute the predictions and require `--execute`. A real independent plot also requires `--evaluation-root`. Each PCA panel uses its own limits and the same scale per unit on both axes. The plot shows the first two components. FPS can use additional components. For a selection saved by an older version, start a new run to record the projection. Multihead training force plots mark each head separately and export its component MAE.
 
 ### Strategy diagnostics
 
 Use `mlip-tune plot diagnostics` to export a strategy-specific PNG, PDF, CSV, and source report. See [diagnostic commands](strategies.md#strategy-diagnostics) for the CP2K phonon handoff, parallel trajectory comparison, iterative MD development errors, and multihead replay errors.
-
-### Check against the W12 archive
-
-If you have the W12 research archive, pass its root directory to the commands below. They check the 12 previously evaluated n04 CP2K logs and compare the stored predictions on matching geometries. The PCA example selects three representative points for illustration from those already labeled windows.
-
-```sh
-mlip-tune -task 701 4 --archive /path/to/w12 --output plots/w12-forces
-mlip-tune -task 702 3 --archive /path/to/w12 --output plots/w12-pca
-```
-
-These commands only read archived outputs and write plots and their source data.

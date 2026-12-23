@@ -18,7 +18,7 @@ mlip-tune doctor --config project.toml
 
 | 设置项 | 常用值或含义 |
 | --- | --- |
-| `recipe` | `periodic` 或 `w12_chloride` |
+| `recipe` | `periodic` 用于一般周期体系。省略时使用氯化物界面方案 |
 | `mode` | `real` 或 `replay` |
 | `oracle` | `cp2k`（默认）或 `vasp` |
 | `inventory`、`label_budget` | 数据清单路径和单轮新增标签上限 |

@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mlip-tune"
 dynamic = ["version"]
-description = "Fine-tuning workflows for machine-learned interatomic potentials"
+description = "Active learning and fine-tuning of MACE and MatRIS interatomic potentials with CP2K and VASP references"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{name = "Changrui Wang", email = "wangchr1617@gmail.com"}]
-keywords = ["machine learning", "interatomic potentials", "fine-tuning", "atomistic simulation", "ASE"]
+keywords = ["MACE", "MatRIS", "active learning", "interatomic potentials", "ASE", "LAMMPS"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Physics",

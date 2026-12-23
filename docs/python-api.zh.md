@@ -21,8 +21,46 @@
 | `TrustPolicy(...).activate()` | 限制计算进程的模型加载与 Run 认证 |
 | `export_lammps(model, output, **options)` | 为指定 LAMMPS 运行时转换可信 MACE 权重 |
 | `scan_dimers(model, **options)`、`validate_irradiation(export_manifest, **options)` | 计算双原子曲线并核验 MD 与碰撞证据 |
+| `quarantine_feedback(bundle, output, **options)` | 检查候选构型，生成独立的人工复核索引 |
+| `irradiation_scope(protocol, **conditions)` | 列出反冲条件超出协议范围的部分 |
 
 参数与示例见 [Run 交接与 MACE 导出](run-handoffs.md)。
+
+## 工作流工具接口
+
+从 `mlip_tune.integration` 导入下列接口。调用方负责调度与权限检查。独立 Python、CLI 和其他平台可以使用同一套周期参考记录。
+
+| 函数 | 约定 |
+| --- | --- |
+| `geometry(path)`、`geometry_id(atoms)`、`unordered_geometry_id(atoms)` | 读取具有稳定整数原子 ID 的单帧 EXTXYZ。计算折回晶胞的几何标识和与原子编号无关的位点标识。 |
+| `source_groups(record)`、`checked_label(...)` | 统一划分来源格式并核对标签与构型。 |
+| `vasp_reference_protocol(settings)`、`parse_vasp_output(xml, atoms, spec, species_order=...)` | 核对周期 VASP PBE 方案，保留指定的元素顺序及电子自由能约定。 |
+| `cp2k_reference_protocol(settings, periodic="XYZ")`、`cp2k_deck(atoms, spec, valence=...)`、`parse_cp2k_output(log, atoms, spec, include_protocol=True)` | 冻结 CP2K 设置，复现输入，并与输出记录的实际设置比较。 |
+| `mace_runtime()`、`development_predictions(run, report)` | 退出时恢复 MACE 导入状态。获授权的计算进程可获取开发集构型和已核验候选的预测函数。 |
+
+参考工具保留能量 eV、力 eV/Å 和拉伸为正的应力 eV/Å³，分量顺序为 `xx yy zz yz xz xy`。分别保存不同电子结构方案的标签。测试未发布版本时核验安装包摘要。
+
+### 隔离反冲候选构型
+
+TDEkit 等可选上游可提供一条搜索轨迹对应的 `feedback.json`（最多 4 MiB）及 `candidates.extxyz`（最多 64 MiB）。接收端无需导入上游库。
+
+```sh
+mlip-tune quarantine-feedback /path/to/bundle --output review --json
+```
+
+使用 `--manifest-sha256` 核对独立取得的清单摘要。重复传入 `--exclude-sha256`，根据元数据排除受保护的运行、数据集、轨迹及构型标识。排除列表为空时无法检查跨项目重叠。请勿向该命令提供测试标签。
+
+v1 JSON 对象包含 `kind="recoil_candidates"`、`schema_version=1`、`split="candidate"`、`dataset_sha256` 和 `frames` 列表。几何文件每帧含 2–4096 个原子，使用右手周期晶胞，只记录元素和笛卡尔坐标（Å）。逐帧记录从零开始连续的 `frame_index`、原始帧号 `source_frame`、`trajectory_sha256`、`run_sha256`、`potential_sha256`、笛卡尔单位向量 `direction`、`energy_eV`、`time_fs`、`seed`、`min_distance_A`、可为空的 `uncertainty_eV_A` 及原因 `reason`。原因可选 `high_energy`、`short_range` 或 `uncertain`，最后一种需给出有限非负不确定度。筛选前独立核实上游填写的原因、种子与不确定度。
+
+新目录保留两份原件和标记 `status="review_required"` 的 `review.json`。折回晶胞后原子位点重复的帧通过 `duplicate_of` 指向首帧。跨包审核时，同一运行和同一轨迹均须整组处理。完整反馈包不能直接用于项目准备。若单独的几何文件已剥离元数据，导入程序无法识别。隔离操作不分配数据集、不消耗标注预算，也不将样本加入训练。筛选和标注需另行审核并确定预算。
+
+### 物理条件覆盖范围
+
+调用 `mlip_tune.irradiation_scope(protocol, composition=..., energies_eV=..., time_step_fs=..., steps=..., temperature_K=..., cell_A=...)` 将反冲参数与已核查协议比较。提供搜索和验证阶段的全部能量及所有热初态温度。`coverage` 对照碰撞网格检查正能量及时间步长。`tde_coverage` 还要求固定晶胞 NVE 系综、组成和原子数完全一致、时长与步长在 MD 窗口内、温度在容差内且 3 × 3 初始周期晶胞（Å）匹配。查看 `gaps` 了解缺项。
+
+若给出 `protocol.md.cell_A`，独立固定摘要的 MD 证据也必须包含相符的 `md.cell_A`。双原子盒长不能替代晶体晶胞。缺少晶格矢量的旧协议不能证明覆盖完整的 TDE 条件。
+
+即使参数全部覆盖，`validate_irradiation` 仍分别检查 MD 与辐照证据。解释阈能前还需核对缺陷分类、模拟时长与晶胞尺寸收敛、方向采样及统计不确定度。
 
 ## 导入与训练
 

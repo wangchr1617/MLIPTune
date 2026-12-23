@@ -1,6 +1,6 @@
 # Copy beside an inventory.json and your authorized assets. This is a template.
 schema_version = 1
-recipe = "w12_chloride"
+# Omit recipe to use the built-in chloride interface protocol.
 mode = "real"
 inventory = "inventory.json"
 label_budget = 6

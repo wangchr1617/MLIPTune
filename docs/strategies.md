@@ -1,6 +1,6 @@
 # Strategy settings
 
-Choose a candidate source, a frame selector, and a training strategy in the project TOML. The W12 recipe applies its reaction-state, geometry, and split checks to all choices.
+Choose a candidate source, a frame selector, and a training strategy in the project TOML. The chloride interface recipe applies its reaction-state, geometry, and split checks to all choices.
 
 | Decision | Settings |
 | --- | --- |
@@ -31,7 +31,7 @@ weights = "assets/member-b.model"
 sha256 = "REPLACE"
 ```
 
-The W12 score is the largest vector standard deviation of the committee forces over recipe-defined core atoms. Selection records the scores in `select/report.json`. If eligible branches cannot support the recipe's labeling requirements, selection stops.
+The chloride interface score is the largest vector standard deviation of the committee forces over recipe-defined core atoms. Selection records the scores in `select/report.json`. If eligible branches cannot support the recipe's labeling requirements, selection stops.
 
 ## Starting-weight regularization
 

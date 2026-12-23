@@ -11,7 +11,7 @@ mlip-tune init --config silicon-project/project.toml --run silicon-run
 mlip-tune run --run silicon-run --text
 ```
 
-不提供检查点时，项目使用合成数据回放，便于检查命令行流程。真实 MatRIS 项目需加上 `--weights starting.pth.tar --cp2k-assets /path/to/cp2k-assets --reference-labels /path/to/accepted-labels`。使用 MACE 时再加 `--backend mace`。多头模型需用 `--head HEAD` 指定输出头。资源目录须包含 `BASIS_MOLOPT`、`GTH_POTENTIALS` 和 `dftd3.dat`。分别用 `--force-gate` 和 `--pair-gate` 指定力误差阈值（eV/Å）和构型对能量差的误差阈值（eV）。
+不提供检查点时，项目使用合成数据回放，便于检查命令行流程。真实 MatRIS 项目需加上 `--weights starting.pth.tar --cp2k-assets /path/to/cp2k-assets --reference-labels /path/to/accepted-labels`。使用 [MACE](mace.md) 时改为 `--weights starting.model --backend mace`，其余参考设置相同。多头模型需用 `--head HEAD` 指定输出头。资源目录须包含 `BASIS_MOLOPT`、`GTH_POTENTIALS` 和 `dftd3.dat`。分别用 `--force-gate` 和 `--pair-gate` 指定力误差阈值（eV/Å）和构型对能量差的误差阈值（eV）。
 
 - 导入程序按几何构型匹配已验收的 MLIPTune JSON 标签，核对原子顺序、单位、参考计算方案和资源哈希。部分标注的训练池会复用已有标签，全部标注后可跳过参考计算。
 - 真实项目复用历史标签时必须提供已验收的 MLIPTune JSON 记录。仅凭 EXTXYZ 内嵌的能量和力无法确认原始 DFT 方案。需要新标注时请提交不带计算结果的几何构型。合成回放可使用内嵌数据。

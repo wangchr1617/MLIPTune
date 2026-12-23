@@ -11,7 +11,7 @@ mlip-tune init --config silicon-project/project.toml --run silicon-run
 mlip-tune run --run silicon-run --text
 ```
 
-Without a checkpoint the project uses synthetic replay, which is useful for checking the CLI. For a real MatRIS project, add `--weights starting.pth.tar --cp2k-assets /path/to/cp2k-assets --reference-labels /path/to/accepted-labels`. For MACE add `--backend mace`. Supply `--head HEAD` for multihead checkpoints. The asset directory must contain `BASIS_MOLOPT`, `GTH_POTENTIALS`, and `dftd3.dat`. Choose a force gate in eV/Å and an energy-pair gate in eV with `--force-gate` and `--pair-gate`.
+Without a checkpoint the project uses synthetic replay, which is useful for checking the CLI. For a real MatRIS project, add `--weights starting.pth.tar --cp2k-assets /path/to/cp2k-assets --reference-labels /path/to/accepted-labels`. For [MACE](mace.md), use `--weights starting.model --backend mace` with the same reference options. Supply `--head HEAD` for multihead checkpoints. The asset directory must contain `BASIS_MOLOPT`, `GTH_POTENTIALS`, and `dftd3.dat`. Choose a force gate in eV/Å and an energy-pair gate in eV with `--force-gate` and `--pair-gate`.
 
 - The importer matches accepted MLIPTune JSON labels by geometry and verifies their atom order, units, reference protocol, and asset hashes. Partially labeled training pools reuse existing labels. A fully labeled pool skips reference jobs.
 - A real project needs verified MLIPTune JSON records for existing labels. Embedded energy and forces cannot establish the original DFT protocol. Use clean geometries to request new DFT calculations. Synthetic replay can use embedded EXTXYZ data.

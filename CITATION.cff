@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "Please cite the software version used in your work."
+title: "MLIPTune"
+type: software
+authors:
+  - family-names: Wang
+    given-names: Changrui
+version: "0.8.0"
+license: MIT
+repository-code: "https://github.com/wangchr1617/MLIPTune"
+url: "https://wangchr1617.github.io/MLIPTune/"

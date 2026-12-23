@@ -16,9 +16,9 @@ dist/
 
 # Local inputs and generated output from the README examples
 /assets/
-/examples/w12/assets/
-/examples/periodic/assets/
-/examples/periodic/data/
+/examples/*/assets/
+/examples/*/geometry/
+/examples/*/data/
 /demo/
 /run/
 runs/

@@ -66,7 +66,12 @@ plugins:
           build: true
           nav_translations:
             Home: 首页
-            Python examples: Python 示例
+            Examples: 示例
+            Backends: 模型后端
+            Data: 数据
+            MACE backend: MACE 后端
+            Example gallery: 示例集
+            MACE to recoil: 从微调到反冲
             Forces from ASE: 用 ASE 检查力
             Split by source: 按来源划分数据
             Getting started: 快速入门
@@ -112,21 +117,24 @@ validation:
 
 nav:
   - Home: index.md
-  - Getting started:
-    - Workflow guide: workflow-guide.md
+  - Backends:
+    - MACE backend: mace.md
     - MatRIS backend: matris.md
+  - Data:
     - Scientific recipes: recipes.md
-  - Python examples:
-    - Forces from ASE: force_scan.md
-    - Split by source: source_split.md
-  - Data and references:
     - Import data: prepare.md
-    - Sampling and selection: sampling.md
+    - Split by source: source_split.md
     - CP2K and VASP: reference.md
     - Cluster jobs: cluster.md
   - Fine-tuning:
+    - Workflow guide: workflow-guide.md
+    - Sampling and selection: sampling.md
     - Strategy settings: strategies.md
     - Training options: training-engine.md
+  - Examples:
+    - Example gallery: gallery.md
+    - Forces from ASE: force_scan.md
+    - MACE to recoil: joint.md
   - Reference:
     - Project TOML: project-config.md
     - Python API: python-api.md
