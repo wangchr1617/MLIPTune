@@ -14,7 +14,7 @@ In this synthetic replay the open circles show the negative slope of the energy 
 
 ## Install
 
-Use Python 3.11 or newer. For the PyPI distribution, run
+Use Python 3.11 or newer. To install the latest version available on PyPI, run
 
 ```sh
 pip install mlip-tune
@@ -51,8 +51,6 @@ Check the training report for `admitted: true` and the validation report for `pa
 3. Set up the [reference calculation](reference.md) and transfer the frozen inputs to the [cluster](cluster.md).
 4. Install the [MatRIS backend](matris.md) if needed. Choose [losses and memory settings](training-engine.md) and use the [Python API](python-api.md) to attach a verified checkpoint to ASE.
 
-## Development interfaces
+## Changes in 0.8.0
 
-See the [development preview](development.md) for Run handoffs, MACE stress fitting, LAMMPS export and offline checkpoint migration.
-
-The [Run handoff guide](run-handoffs.md) covers MACE stress fitting, sealed evaluation and LAMMPS export. Export alone leaves both validation flags false. For old hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07). This development build reports `0.8.0.dev1` via `mlip-tune --version`. Earlier development builds shared the `0.7.0` release number, so check their interfaces before use.
+To use the [0.8.0 interfaces](development.md), install the 0.8.0 checkout or wheel and verify that `mlip-tune --version` reports `0.8.0`. See [Run handoffs](run-handoffs.md) for MACE stress fitting, sealed evaluation and LAMMPS export. For older hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07).

@@ -14,7 +14,7 @@
 
 ## 安装
 
-需要 Python 3.11 或更高版本。从 PyPI 安装可执行以下命令。
+需要 Python 3.11 或更高版本。以下命令安装 PyPI 上已有的最新版本。
 
 ```sh
 pip install mlip-tune
@@ -51,8 +51,6 @@ mlip-tune summary --run run --text
 3. 设置[参考计算](reference.md)，将冻结的输入交给[集群](cluster.md)。
 4. 按需安装 [MatRIS 后端](matris.md)，选择[损失与内存设置](training-engine.md)，再用 [Python 接口](python-api.md)将已核验的检查点接入 ASE。
 
-## 开发版接口
+## 0.8.0 版本说明
 
-见[开发版预览](development.md)，了解 Run 交接、MACE 应力训练、LAMMPS 导出和旧检查点迁移的适用条件。
-
-[Run 交接指南](run-handoffs.md)介绍 MACE 应力训练、封存评估与 LAMMPS 导出。刚导出时两项验证标记均为假。旧检查点存在硬链接时，先看[离线迁移](python-api.md#从-07-升级)。本开发版运行 `mlip-tune --version` 显示 `0.8.0.dev1`。早期开发版与发行包共用版本号 `0.7.0`，使用前仍需核对接口。
+安装 0.8.0 源码或 wheel 后，运行 `mlip-tune --version` 确认版本为 `0.8.0`。参阅[版本说明](development.md)和 [Run 交接指南](run-handoffs.md)，了解 MACE 应力训练、封存评估与 LAMMPS 导出。旧检查点存在硬链接时，先看[离线迁移](python-api.md#从-07-升级)。

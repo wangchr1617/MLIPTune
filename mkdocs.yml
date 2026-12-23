@@ -85,7 +85,7 @@ plugins:
             Project TOML: 项目配置
             Python API: Python 接口
             Run handoffs and MACE export: Run 交接与 MACE 导出
-            Development preview: 开发版预览
+            Changes in 0.8.0: 0.8.0 版本说明
 
 markdown_extensions:
   - admonition
@@ -131,7 +131,7 @@ nav:
     - Project TOML: project-config.md
     - Python API: python-api.md
     - Run handoffs and MACE export: run-handoffs.md
-    - Development preview: development.md
+    - Changes in 0.8.0: development.md
 
 not_in_nav: |
   /cp2k-v040.md

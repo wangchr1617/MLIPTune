@@ -305,5 +305,4 @@ disabled in restricted workers.
   DFT, MD or irradiation approval. See [handoffs](run-handoffs.md) for direct
   fitting with complete reference records and review at each MD round.
 
-The proposed next version is **0.8.0** for the additional APIs and stricter
-scientific checks. This guide does not change the installed version.
+See [Changes in 0.8.0](development.md) for the CPU loading fix and transfer checklist.

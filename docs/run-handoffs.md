@@ -2,7 +2,7 @@
 
 The compute service controls weights, source receipts and access to the independent evaluation set. MLIPTune owns the label budget, committee, random state and continuation decision. Freeze all physical thresholds before evaluation. Numerical choices below illustrate the API.
 
-**Source version.** The 0.7.0 release predates these handoff APIs. Check that your checkout exports `archive_run` and `grouped_split`. Try the [source split example](source_split.md) before preparing labels.
+MLIPTune 0.8.0 provides `archive_run` and `grouped_split`. Try the [source split example](source_split.md) before preparing labels.
 
 ## Inputs and trust
 

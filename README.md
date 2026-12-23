@@ -6,7 +6,7 @@ MLIPTune is a workflow for adapting pretrained machine-learning interatomic pote
 
 ## Installation
 
-Requires Python 3.11 or later. Until the first PyPI release, install from a repository checkout with `python -m pip install .`. After publication, install with
+MLIPTune 0.8.0 requires Python 3.11 or later. To use the [0.8.0 interfaces](https://wangchr1617.github.io/MLIPTune/blob/main/docs/development.md), run `python -m pip install .` from the 0.8.0 checkout and verify the version with `mlip-tune --version`. To install the latest version available on PyPI, run
 
 ```sh
 python -m pip install mlip-tune

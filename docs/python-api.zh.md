@@ -151,4 +151,4 @@ print(manifest["stage"], manifest["round"], manifest["test_opened"])
 - MatRIS 与 MACE 保留能量和力训练。应力拟合需同协议标签、三维周期晶胞与正的 `stress_weight`。应力按 ASE 拉正约定，以 eV/Å³ 为单位，顺序为 `xx yy zz yz xz xy`。各向同性 NPT 要求模型支持应力。
 - 同源关联样本须整组切分，独立标签留在外部。新独立验证报告增加相对基座的 `regressions`。即使绝对指标达标，出现退化仍可被拒绝。迁移保留旧报告及其原有判据，不追认 DFT、MD 或辐照适用性。完整历史标签直接训练和每轮手工评审见 [Run 交接](run-handoffs.zh.md)。
 
-考虑到新增 API 和更严格的科学判据，建议下个版本为 **0.8.0**。当前安装版本保持不变。
+CPU 加载修复和交接检查步骤见 [0.8.0 版本说明](development.md)。

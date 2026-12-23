@@ -67,7 +67,7 @@ potcar_sha256 = "replace-with-the-64-character-sha256"
 
 收集程序核查 `vasprun.xml` 中的电子自由能、电子步收敛情况、坐标与晶胞是否一致、元素顺序和实际生效的设置。启用应力时，必须从 `ISIF = 2` 的静态计算中取得数值有限且对称的张量。程序将以压缩为正的 kbar 数值转换为以拉伸为正的 ASE 应力（eV/Å³），顺序为 `xx yy zz yz xz xy`。详见 [VASP 应力约定](https://vasp.at/wiki/ISIF)。
 
-开发版收集程序允许 XML 字段名 `GGA` 末尾带半角空格。实际参数中仍须恰好有一个该字段，取值为 `PE`。如果 INCAR 回显中也有该字段，两处必须一致。遇到重复或冲突时，先对照原始输入和输出核实标签。
+MLIPTune 0.8.0 的收集程序允许 XML 字段名 `GGA` 末尾带半角空格。实际参数中仍须恰好有一个该字段，取值为 `PE`。如果 INCAR 回显中也有该字段，两处必须一致。遇到重复或冲突时，先对照原始输入和输出核实标签。
 
 纯 PBE 协议会检查生效参数和 INCAR 回显，拒收开启或存在歧义的 `IVDW`、`LDAU`、`LHFCALC`、`METAGGA`、`LUSE_VDW` 和 `LVDW`。色散、Hubbard 修正和杂化泛函需要各自的参考协议。
 

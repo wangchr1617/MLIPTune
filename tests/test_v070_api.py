@@ -31,7 +31,7 @@ class PublicApiTests(unittest.TestCase):
         return run.advance(reviewed_plan=run.root / "propose" / "report.json")
 
     def test_exports_and_error_hierarchy(self):
-        self.assertEqual(public.__version__, "0.8.0.dev1")
+        self.assertEqual(public.__version__, "0.8.0")
         for name in ("Run", "make_example", "prepare_project", "doctor", "check_config",
                      "write_scheduler_script", "available_backends", "available_oracles", "available_recipes"):
             with self.subTest(name=name):

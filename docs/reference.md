@@ -99,7 +99,7 @@ from a static `ISIF = 2` run. It converts pressure-positive kbar to
 tension-positive ASE stress in eV/Å³, ordered `xx yy zz yz xz xy`.
 See the [VASP stress convention](https://vasp.at/wiki/ISIF).
 
-In the development collector, the XML field name `GGA` may have trailing ASCII spaces. The effective parameters must still contain exactly one such field with value `PE`. If the INCAR echo includes it, it must agree. For duplicate or conflicting entries, verify the original inputs and output together before accepting the label.
+In MLIPTune 0.8.0, the XML field name `GGA` may have trailing ASCII spaces. The effective parameters must still contain exactly one such field with value `PE`. If the INCAR echo includes it, it must agree. For duplicate or conflicting entries, verify the original inputs and output together before accepting the label.
 
 For plain PBE, the parser rejects active or ambiguous `IVDW`, `LDAU`, `LHFCALC`, `METAGGA`, `LUSE_VDW` and `LVDW` settings in effective parameters or in the INCAR echo. A PBE calculation with dispersion, a Hubbard correction or a hybrid functional needs a separate reference protocol.
 
