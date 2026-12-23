@@ -1,6 +1,9 @@
 """Conservative MACE energy, force and stress inference and fine-tuning."""
 from contextlib import redirect_stdout
+import io
+import pickle
 import sys
+from types import SimpleNamespace
 
 from ..manifest import require
 from ..trust import mace_runtime, model_source, service_mode
@@ -39,9 +42,56 @@ def select_head(model, head, *, legacy_ef=False):
     return head
 
 
+class _CPUUnpickler(pickle._Unpickler):
+    """Map e3nn's embedded TorchScript archives within this load only."""
+
+    # The C unpickler has no per-instance BUILD hook. Keep the dispatch table
+    # private so concurrent loads never see a different torch.jit.load.
+    dispatch = pickle._Unpickler.dispatch.copy()
+
+    def load_build(self):
+        module, state = self.stack[-2:]
+        scripts = state.get("__codegen__") if isinstance(state, dict) else None
+        if not isinstance(scripts, dict) or not scripts or not all(
+                isinstance(name, str) and isinstance(buf, bytes) for name, buf in scripts.items()):
+            return super().load_build()
+
+        from e3nn.util.codegen import CodeGenMixin
+        if getattr(type(module), "__setstate__", None) is not CodeGenMixin.__setstate__:
+            return super().load_build()
+
+        # e3nn 0.4 saves JIT modules as bytes outside the outer storage map.
+        # Restore the normal module state first, then its generated submodules.
+        import torch
+        self.stack[-1] = dict(state, __codegen__={})
+        super().load_build()
+        for name, buf in scripts.items():
+            setattr(module, name, torch.jit.load(io.BytesIO(buf), map_location="cpu"))
+        module.__codegen__ = list(scripts)
+
+    dispatch[pickle.BUILD[0]] = load_build
+
+
+def _load_cpu(source, device):
+    import torch
+
+    reader = SimpleNamespace(__name__=pickle.__name__, Unpickler=_CPUUnpickler, load=pickle.load)
+    # PyTorch 2.10 clears this thread-local only after a successful unpickle.
+    local = getattr(torch.serialization, "_serialization_tls", None)
+    previous = getattr(local, "map_location", None)
+    try:
+        return torch.load(source, map_location=device, weights_only=False, pickle_module=reader)
+    finally:
+        if hasattr(local, "map_location"):
+            local.map_location = previous
+
+
 def load_native(source, device, head=None, *, legacy_ef=False):
     import torch
-    model = torch.load(source, map_location=device, weights_only=False)
+    if str(device).split(":")[0] == "cpu":
+        model = _load_cpu(source, device)
+    else:
+        model = torch.load(source, map_location=device, weights_only=False)
     require(isinstance(model, torch.nn.Module)
             and all(hasattr(model, name) for name in ("r_max", "atomic_numbers", "readouts", "interactions", "products")),
             "Expected a native MACE energy/force model")
