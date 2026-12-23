@@ -1,9 +1,81 @@
 {% extends "base.html" %}
 
-{% block extrahead %}
-  {{ super() }}
-  {# Only pages with rendered Arithmatex markup need the math runtime. #}
-  {% if page and 'class="arithmatex"' in page.content %}
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-chtml.min.js"></script>
+{% block content %}
+  {# Material 9.6.21's community template has no path partial. #}
+  {% if page and page.parent %}
+    <nav class="manual-path" aria-label="{{ '当前位置' if config.theme.language == 'zh' else 'Breadcrumb' }}">
+      <a href="{{ nav.homepage.url | url }}">{{ config.site_name }}</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ page.parent.title }}</span>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{{ page.title }}</span>
+    </nav>
   {% endif %}
+  {# Instant navigation replaces the article but retains the header. #}
+  {% for alt in config.extra.alternate %}
+    <span hidden data-locale="{{ alt.lang }}" data-page="{{ page.file.alternates[alt.lang].url | url }}"></span>
+  {% endfor %}
+  {{ super() }}
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  <script>
+    (() => {
+      // The community bundle handles instant navigation but lacks hover prefetch.
+      const prefetched = new Set()
+      function prefetch(event) {
+        const link = event.target.closest(".md-nav a[href], .md-tabs a[href], article a[href]")
+        if (!link || link.target || link.hasAttribute("download")) return
+        const url = new URL(link.href)
+        if (url.origin !== location.origin || url.pathname === location.pathname ||
+            !url.pathname.startsWith(new URL(document.querySelector(".md-header__button.md-logo").href).pathname) ||
+            !url.pathname.endsWith("/") || prefetched.has(url.pathname)) return
+        prefetched.add(url.pathname)
+        const hint = document.createElement("link")
+        hint.rel = "prefetch"
+        hint.href = url.pathname
+        document.head.append(hint)
+      }
+      document.addEventListener("pointerover", prefetch)
+      document.addEventListener("focusin", prefetch)
+
+      let ready
+      let style
+      document$.subscribe(() => {
+        for (const item of document.querySelectorAll("article [data-locale]")) {
+          const link = document.querySelector(`.md-select__link[hreflang="${item.dataset.locale}"]`)
+          if (link) {
+            link.href = item.dataset.page
+            link.target = "_self"
+          }
+        }
+
+        const math = [...document.querySelectorAll("article .arithmatex")]
+        if (!math.length) return
+        if (!ready) {
+          window.MathJax = { startup: { typeset: false } }
+          ready = new Promise((resolve, reject) => {
+            const script = document.createElement("script")
+            script.src = "https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-chtml.min.js"
+            script.onload = () => resolve(MathJax.startup.promise)
+            script.onerror = reject
+            document.body.append(script)
+          })
+        }
+        ready = ready.then(async () => {
+          if (!math[0].isConnected) return
+          // Material drops dynamically inserted head styles on each page swap.
+          if (style && !style.isConnected) document.head.append(style)
+          MathJax.typesetClear()
+          MathJax.texReset()
+          await MathJax.typesetPromise(math)
+          style = document.getElementById("MJX-CHTML-styles")
+        }).catch(error => {
+          console.warn("MathJax could not typeset this page", error)
+          ready = null
+        })
+      })
+    })()
+  </script>
 {% endblock %}

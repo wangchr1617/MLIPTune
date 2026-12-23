@@ -1,17 +1,17 @@
 # 策略设置
 
-在项目 TOML 中指定候选来源、选帧方法和训练策略。无论怎样组合，氯化物界面方案都会执行反应状态、几何结构和数据划分检查。
+在项目 TOML 中可以自由组合候选来源、选帧方式和训练策略。在氯化物界面方案里，无论怎么搭配，程序都会照常执行反应状态、几何结构和数据划分检查。
 
-| 决策 | 设置 |
+| 决策项 | 可选设置 |
 | --- | --- |
-| 候选来源 | `plumed` 生成带约束势的窗口。`trajectory_pool` 从清单所列的轨迹分支导入窗口。 |
-| 选帧 | `pca_fps` 选择具有多样性的窗口。`committee` 先按力预测分歧筛选，再对入围窗口做 FPS。 |
-| 训练 | `target_only` 拟合选中帧及其构成能量对所需的锚点。`replay` 还在同一模型头上训练清单中兼容的历史标签。`l2_sp` 在回放基础上惩罚参数相对初始权重的偏移。 |
+| 候选来源 | `plumed` 生成带约束势的窗口；`trajectory_pool` 从数据清单中的轨迹分支导入窗口。 |
+| 选帧方式 | `pca_fps` 直接按多样性挑帧；`committee` 先按力预测分歧筛选，再做 FPS。 |
+| 训练策略 | `target_only` 只拟合选中帧及其能量对锚点；`replay` 在同一输出头上保留兼容的历史标签；`l2_sp` 在回放基础上额外惩罚权重偏离初始值。 |
 | 可训练层 | 在 `[training].profiles` 中选择 `readout`、`last_block`、`last_two_blocks` 或 `full`。 |
 
 ## 模型委员会示例
 
-提供彼此不同且可信的检查点及其 SHA-256。各成员训练时的参考目标应可比。消耗参考计算预算前，先在开发集构型上校准力预测分歧阈值。下方数值仅供示范。
+请提供彼此独立且来自可比参考协议的检查点及其 SHA-256。在真正投入 DFT 预算之前，先用开发集校准力预测分歧阈值（下面的数值仅作示范）：
 
 ```toml
 [selection]
@@ -31,11 +31,11 @@ weights = "assets/member-b.model"
 sha256 = "REPLACE"
 ```
 
-氯化物界面方案对每个核心原子计算委员会力矢量的标准差，取其中最大值作为分数。分数写入 `select/report.json`。若入围分支无法满足方案的标注要求，筛选将停止。
+在氯化物界面方案中，打分指标是核心原子上委员会力矢量标准差的最大值，结果写入 `select/report.json`。如果入围分支满足不了标注要求，筛选会自动停止。
 
 ## 相对初始权重的正则化
 
-将下列设置合并到已有训练表。默认正则项为可训练参数相对初始权重的均方偏移乘以 `l2_strength`。
+将下列选项合入 `[training]` 表即可启用 L2-SP。默认正则项等于可训练参数相对初始权重均方偏移的 `l2_strength` 倍：
 
 ```toml
 [training]
@@ -44,11 +44,11 @@ l2_strength = 0.01
 profiles = ["last_block"]
 ```
 
-比较策略时保持开发集划分和参考标注预算一致。正式使用前，对通过准入检查的检查点做独立验证。
+对比不同策略时，保持开发集划分和标注预算一致；正式使用前，再对通过验收的模型做独立评估。
 
 ## 声子采样
 
-在[周期体系示例](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml)中使用已弛豫的 XYZ 周期晶胞。若目标畸变需要超胞，请提供相应超胞。采样器根据初始模型预测的力，用有限差分构建 Hessian 矩阵，投影去除刚性平移，再按本征值排列剩余 Γ 点振动模式。编号从 0 开始，保留负本征值。每个入选模式用到参考构型及正负两个方向的位移构型。最大原子位移为 `amplitude_A`。首个完整模式至少预留三个新参考标签的预算。
+从[周期体系示例](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml)出发，准备已弛豫的 XYZ 周期晶胞（需要特定畸变时请使用超胞）。采样器根据初始模型预测的力构造有限差分 Hessian 矩阵，投影去除刚性平移，再按本征值排序剩余 Γ 点振动模式（从 0 开始编号，保留负本征值）。每个入选模式都会生成正负两个位移构型，最大原子位移为 `amplitude_A`；首个完整模式至少预留 3 个新标签的预算：
 
 ```toml
 [sampling]
@@ -58,11 +58,11 @@ difference_step_A = 0.01
 amplitude_A = 0.05
 ```
 
-起始构型的残余力及各模式本征值写入 `sample/report.json`。
+起始构型的残余力和各模式本征值都会写入 `sample/report.json`。
 
 ### 动态委员会 {#dynamic-committee}
 
-周期迭代 MD 至少设置两个不同的 `training.ensemble_seeds`。未提供初始委员会时，首轮用结构 PCA 和 FPS 选帧。从第二轮开始，每个种子使用上一轮的最佳检查点。筛选报告记录实际检查点哈希和每个候选的最大力分歧。请根据开发数据为 `selection.min_force_std_eV_A` 设定正值。动态委员会的隐式阈值为 0.05 eV/Å。FPS 在超过阈值的帧中选取多样化样本。不使用集成模型时，仍可采用 DFT 残差反馈。
+在周期迭代 MD 中，只要在 `training.ensemble_seeds` 里填至少两个不同的随机种子，就会自动启用动态委员会。如果没有提供初始委员会，首轮先用结构 PCA/FPS 选帧；从第二轮起，程序自动加载上一轮各随机种子对应的最佳检查点，并在 `select/report.json` 记录权重摘要和分歧分数。请按开发数据设定正的 `selection.min_force_std_eV_A`（隐式默认为 `0.05` eV/Å），FPS 会在超过阈值的候选中挑选多样化构型。不启用集成模型时，仍可使用 DFT 残差反馈。
 
 ```toml
 [training]
@@ -78,7 +78,7 @@ min_force_std_eV_A = 0.05
 
 ## 并行 MD 与一次性微调
 
-在清单中添加至少两条分支，各自使用不同的 ID 和整数 `velocity_seed`。可共用起始构型，也可从训练集中选不同构型。各工作进程加载冻结的基准势，按麦克斯韦分布初始化动量并将总动量归零，再用速度 Verlet 算法做 NVE 动力学。筛选时交替取各分支排名靠前的候选，收齐选中帧的 CP2K 标签后集中拟合一次。
+在清单里至少配置两条分支，各自给出不同的 ID 和整数 `velocity_seed`（可共用同一起始构型，也可取训练集中不同的结构）。各进程分别加载基准势、抽取零质心动量的 Maxwell 初速度并运行速度 Verlet NVE。筛选时交替取各分支排名前列的候选，收齐 CP2K 标签后统一微调一次：
 
 ```toml
 [sampling]
@@ -90,11 +90,11 @@ timestep_fs = 1.0
 temperature_K = 300.0
 ```
 
-程序始终记录最后一个积分步。Python 调用方如需启动多个进程，请在 `if __name__ == "__main__":` 块中调用工作流。
+最后一个积分步始终会被保留。从 Python 启动多进程并行时，请把调用放进 `if __name__ == "__main__":` 块中。
 
 ## 固定间隔迭代 MD
 
-在清单中提供一条或多条分支，各自指定不同的 `velocity_seed`，并准备带标签的开发集结构。设置两次更新之间的 MD 步数和最大区间数。各分支共享单段和全程的标注预算，重复构型共用一个参考标签。默认训练策略 `replay` 会把早期目标标签保留在训练池中。
+在清单中提供一条或多条带不同 `velocity_seed` 的分支，准备好带标签的开发集，然后设定每段 MD 步数（`steps`）和最大轮数（`rounds`）。所有分支共享单轮和全程的标注预算，重复构型只标注一次，默认 `replay` 策略会把早期目标标签保留在训练池里：
 
 ```toml
 [sampling]
@@ -111,13 +111,13 @@ min_distance_A = 0.65
 max_force_eV_A = 50.0
 ```
 
-从同一项目运行根目录执行 `mlip-tune run --run run --execute`。每段输出当前提案和 CP2K 任务包。用 `--reviewed-plan` 和 `--results` 继续。正常分支从各自的末态重启，提前终止的分支贡献已采集的安全帧，后续不再开启。采用[动态委员会](#dynamic-committee)时按力分歧筛选候选。采用残差反馈时，筛选报告给出几何排序及到兼容开发帧的距离。变胞采样见[各向同性 NPT 指南](sampling.md#isotropic-npt-sampling)。
+在运行根目录执行 `mlip-tune run --run run --execute` 即可启动。每一轮结束会生成新提案和 CP2K 任务包，按提示用 `--reviewed-plan` 和 `--results` 接着跑。正常分支各自从末态继续；提前中止的分支会交出已有安全帧并在后续轮次关闭。搭配[动态委员会](#dynamic-committee)可按力分歧筛选，搭配残差反馈则按到开发集的距离排序；变胞采样见[各向同性 NPT 指南](sampling.md#isotropic-npt-sampling)。
 
-在用拟合后的检查点继续探索前，程序检查活动分支末态及新模型预测的能量和力。NPT 还要检查压强。续算记录包含检查点、分支安全性、反馈、剩余标注预算和终止原因。自适应模式下，`min_rounds` 可推迟因通过开发验收而触发的停止，预算、安全检查和最大轮数仍然有效。开发验收通过且多轮流程结束后，使用获准访问的评估根目录执行 `validate`。如需早期的固定间隔行为，设 `adaptive = false`。生产 MD 应冻结最终检查点并开启新轨迹。
+用新拟合的检查点继续探索之前，程序会自动检查活动分支的末态以及新模型给出的能量和力（NPT 还会检查压强）。续算回执会记下检查点、安全性结果、反馈信息、剩余预算和停止原因。自适应模式下，`min_rounds` 会推迟因通过开发验收而触发的提前停止，但预算、安全限制和最大轮数依然生效。想要早期的固定间隔行为，可设 `adaptive = false`。正式生产 MD 请始终用冻结后的最终模型另开新轨迹。
 
 ## MACE 多头回放
 
-提供同时含有两个指定输出头的 MACE 检查点。`[model].head` 处理目标 CP2K 标签，在训练表中另选回放头。两组数据共用一个优化器调度计划。为调整共享表征，至少开放一个相互作用块或训练完整模型。能量对在同一头内评估。
+如果 MACE 检查点同时包含两个兼容的输出头，可以让 `[model].head` 处理目标 CP2K 标签，在 `[training]` 下指定另一个 `replay_head`。两组数据共用同一个优化器调度；请至少开放一个相互作用块（如 `last_block` 或更宽）以更新共享表征，并把能量差构型对限制在同一个头内：
 
 ```toml
 [training]
@@ -127,25 +127,25 @@ replay_weight = 0.5
 profiles = ["last_block"]
 ```
 
-将回放构型、标签路径及标签 SHA-256 添加到 `inventory.json` 的 `replay` 下。沿用常规标签中能量、力、稳定原子 ID、构型 ID 和单位字段。在各标签中增加 `replay_source` 对象。
+把回放构型、标签路径和 SHA-256 写入 `inventory.json` 的 `replay` 段；标签除常规字段外，还需附带 `replay_source` 对象：
 
-| 回放标签来源 | 额外设置 |
+| 回放标签来源 | 额外字段 |
 | --- | --- |
-| 原始参考值 | `energy_quantity` 设为 `electronic_total_energy` 或 `electronic_free_energy`。将 `replay_source.kind` 设为 `reference` 并提供 `replay_source.method`。 |
-| 冻结的教师模型 | `energy_quantity` 设为 `potential_energy`。将 `replay_source.kind` 设为 `teacher`，记录回放 `head` 和教师模型的 `checkpoint_sha256`。 |
+| 原始参考计算 | 将 `energy_quantity` 设为 `electronic_total_energy` 或 `electronic_free_energy`，`replay_source.kind = "reference"`，并给出 `replay_source.method`。 |
+| 冻结的教师模型 | 将 `energy_quantity` 设为 `potential_energy`，`replay_source.kind = "teacher"`，并记录 `head` 和教师模型的 `checkpoint_sha256`。 |
 
-在清单中将兼容的已有目标标签标记为 `data_role: "target"`。这些标签留在目标头上，可提供 CP2K 锚点。训练计划列出各头的分配、力标签帧数和能量对数。导出的 MACE 检查点保留两个头。
+清单中兼容的既有目标标签请标记为 `data_role: "target"`，以便留在目标头上充当锚点。`training-plan` 会显示各头的帧数和构型对数，导出的 MACE 模型仍保留这两个输出头。
 
 ## 策略诊断 {#strategy-diagnostics}
 
-所有诊断均导出 PNG、PDF、CSV 和 JSON 报告。命令读取运行时冻结的策略。一次运行支持多种诊断时，例如声子采样结合多头回放，用 `--kind` 指定类型。
+所有诊断命令都会导出 PNG、PDF、CSV 和 JSON 报告，默认读取运行记录里冻结的策略。如果一次运行适用多种诊断（比如声子采样叠加多头回放），可用 `--kind` 明确指定：
 
-| 诊断 | 查看内容 |
+| 诊断类型 | 展示内容 |
 | --- | --- |
-| 声子 | 同一晶胞中 CP2K、初始模型和拟合模型的 Γ 点频率。下图显示带符号的模型误差。 |
-| 并行 MD | 各轨迹相对自身起点的均方根位移和选中标注的采样帧。可比较两个稳定原子 ID 之间的最小镜像距离。 |
-| 迭代 MD | 同一开发集上的初始误差及每段结束后入选检查点的误差。若有最终独立评分，另记在 JSON 报告中。 |
-| 多头回放 | 每个头相对自身训练标签，在训练前后的力分量 MAE 和可用时的能量差 MAE。 |
+| 声子 | 同一晶胞下 CP2K、初始模型和拟合模型的 Γ 点频率，下方子图给出带符号误差。 |
+| 并行 MD | 各轨迹相对自身起点的均方根位移与入选标注帧，可选比较一对稳定原子 ID 的最小镜像距离。 |
+| 迭代 MD | 同一开发集上的初始误差，以及每轮入选检查点的误差曲线（若有独立评分则记入 JSON）。 |
+| 多头回放 | 每个输出头相对自身训练标签在微调前后的力分量 MAE（若有则含能量差 MAE）。 |
 
 ```sh
 mlip-tune plot diagnostics --run parallel --atom-ids 1 2 --output figures/parallel
@@ -153,7 +153,7 @@ mlip-tune plot diagnostics --run iterative --output figures/iterative
 mlip-tune plot diagnostics --run replay-run --execute --output figures/multihead
 ```
 
-声子计算先生成 CP2K 任务包。清单中有多个声子起始结构时，用 `--branch` 指定分支。
+声子诊断需要先生成包含 `6N` 个位移单点的 CP2K 任务包（如果清单里有多个声子初态，可用 `--branch` 指定分支）：
 
 ```sh
 mlip-tune plot phonon-reference --run phonon --output phonon-reference
@@ -164,4 +164,4 @@ mlip-tune plot diagnostics --kind phonon --run phonon --reference phonon-referen
   --results phonon-results --execute --output figures/phonon
 ```
 
-声子参考计算需要 `6N` 个笛卡尔位移单点。三组频谱使用相同位移和质量。程序对力常数做对称化并投影去除三个刚性平移模式。图中的负波数表示虚频。CSV 包含匹配模式所用的质量加权重叠平方。简并子空间内单个模式的对应关系可能随本征矢基底改变。
+三组频谱使用完全一致的位移与原子质量，力常数经对称化并投影去掉三个刚性平移模式。图中负波数表示虚频；CSV 里同时保存了用于模式匹配的质量加权重叠平方（简并子空间中的模式编号可能随本征矢基底而变）。

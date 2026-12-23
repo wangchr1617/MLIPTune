@@ -1,6 +1,6 @@
 # 训练选项
 
-每次拟合时，MatRIS 和 MACE 默认只构建一次各训练样本的图并缓存在内存中。每次前向传播使用新的张量，以便对能量求导得到力和应力。设置 `graph_cache = false` 后按需重建图，可减少内存占用。
+每次拟合时，MatRIS 和 MACE 默认会把各训练样本的计算图构建一次并缓存在内存里，同时在每次前向传播时创建新的张量来求力和应力导数。如果主机内存吃紧，可以设 `graph_cache = false`，改为按需重建计算图：
 
 ```toml
 [training]
@@ -17,26 +17,26 @@ pair_weight = 0.1
 
 ## 批大小与学习率
 
-- `batch_size` 指定每次 Adam 更新前对多少帧的梯度求平均，别名为 `grad_accum_steps`。逐帧计算可控制内存占用，并兼容不同的原子数。
-- 先处理单帧损失，再处理构型对损失，两组独立分批。各组最后一批均按实际样本数平均梯度。
-- 默认学习率策略为 `constant`。选择 `cosine` 时，学习率从 `lr` 开始，随计划的 Adam 更新逐步衰减至接近零。
-- `weight_decay` 设置 Adam 权重衰减。默认每个样本更新一次，学习率恒定，权重衰减为零。
+- `batch_size`（别名 `grad_accum_steps`）控制每次 Adam 更新前平均多少帧的梯度。逐帧计算能压低显存占用，也天然兼容原子数不同的构型。
+- 单帧损失先跑，构型对损失后跑，两组分别分批；每组最后一批按实际样本数求平均。
+- `lr_schedule` 默认是 `constant`；设为 `cosine` 后，学习率会从 `lr` 沿余弦曲线逐步衰减到接近零。
+- `weight_decay` 设置 Adam 权重衰减。默认值为 `batch_size = 1`、`lr_schedule = "constant"`、`weight_decay = 0`。
 
-`training-plan` 列出优化器更新次数与样本顺序。训练报告分别记录单帧和构型对的均方损失。
+运行 `mlip-tune training-plan` 可以提前查看优化器更新次数和样本顺序；训练报告中也会分开记录单帧损失与构型对损失。
 
 ## 联合拟合能量与力
 
-默认损失包括力和已提供的构型对相对能量。将 `energy_weight` 设为正值，还可拟合各标注帧的每原子能量。设 `pair_weight = 0` 可关闭构型对损失。选定的能量偏移量在拟合期间固定。标签能量加上偏移量即为检查点能量基准下的目标值。
+默认损失包含力和已提供的构型对能量差。把 `energy_weight` 设为正值可同时拟合单帧每原子能量；设 `pair_weight = 0` 可关闭构型对损失。拟合期间能量偏移量固定不变，目标值为标签能量加上该偏移量（对齐到检查点自身的能量基准）。
 
-- `energy_alignment = "mean"` 取训练帧上初始检查点预测值与参考值之差的每原子平均值。
-- `energy_alignment = "e0"` 为每种元素拟合一个偏移量（eV/原子），输入为初始检查点预测和训练标签。报告给出偏移量及拟合的数值秩。若秩小于元素种类数，说明已有组分只能约束偏移量的某些组合。需要独立确定各元素取值时，请直接提供偏移量。
-- 使用 `energy_alignment = "e0"` 时，可用 `energy_e0 = { Si = 75.0 }` 直接赋值，必须覆盖训练帧中的所有元素。示例数值仅展示语法，请按自己的参考能量和检查点确定取值。
+- `energy_alignment = "mean"`：取训练帧上初始预测值与参考能量之差的每原子平均值作为统一偏移。
+- `energy_alignment = "e0"`：用初始预测值和训练标签为每种元素拟合一个偏移量（eV/原子）。报告会同时给出偏移值和拟合矩阵的数值秩；如果秩小于元素种类数，说明现有组分无法唯一确定各元素取值，建议手动给出偏移量。
+- 配合 `energy_alignment = "e0"`，可以用 `energy_e0 = { Si = 75.0 }` 直接赋值（须覆盖训练集中出现的全部元素；示例数字仅演示语法）。
 
-多头回放为每个输出头单独拟合偏移量。同一头内应保持参考方法和能量约定一致。最终报告记录偏移量及各轮能量损失，检查点在推理时沿用模型自身的能量基准。
+多头回放会按输出头分别拟合偏移量，请保持同一头内的参考方法和能量约定一致。训练后的检查点在推理时仍沿用模型原生能量基准。
 
 ## MatRIS 和 MACE 应力损失 {#matris-stress-loss}
 
-三维周期晶胞可在 CP2K 参考计算中启用解析应力，并设置正的应力权重。
+对于三维周期晶胞，先在 CP2K 参考计算中开启解析应力，再设置正的应力权重：
 
 ```toml
 [cp2k]
@@ -52,15 +52,15 @@ pair_weight = 0.0
 stress_eV_A3 = 0.01
 ```
 
-损失覆盖 ASE Voigt 顺序 `xx yy zz yz xz xy` 的六个分量，单位为 eV/Å³，拉伸为正。应力项等于六个分量的均方误差乘以所设权重，每轮记录加权值。参与拟合的所有帧都需具有同一参考方案下的应力标签。默认应力权重为零。
+应力项计算 ASE Voigt 顺序 `xx yy zz yz xz xy`（单位 eV/Å³，拉伸为正）六个分量的均方误差，再乘以 `stress_weight`。参与拟合的所有帧都必须带有同一参考协议下的应力标签。默认权重为 0。
 
-MatRIS 和 MACE 都支持 `supports_stress`。可用 `model.task = "efs"` 显式请求应力。导入含应力的标签或启用 NPT 时会自动设置该任务。MACE 训练保留可求导的应力张量，梯度累积时每次前向传播都使用独立的图张量。合成回放拒绝应力计算。另见[周期 VASP 示例](run-handoffs.md)和 [NPT 重启条件](sampling.md#isotropic-npt-sampling)。
+MatRIS 和 MACE 均支持 `supports_stress`。可以设置 `model.task = "efs"` 显式请求应力（导入含应力标签或启用 NPT 时会自动设置）。MACE 在梯度累积期间也会为每次前向传播保留独立的可微应力张量。合成回放不支持应力。详见[周期 VASP 示例](run-handoffs.md)和 [NPT 重启条件](sampling.md#isotropic-npt-sampling)。
 
-要在已配置的环境中检查真实 MatRIS 路径，将 `MLIPTUNE_MATRIS_WEIGHT` 指向可信权重，再运行 `python -m unittest discover -s tests -p test_training_stress.py`。
+要在本地测试真实 MatRIS 应力路径，设置 `MLIPTUNE_MATRIS_WEIGHT` 后运行 `python -m unittest discover -s tests -p test_training_stress.py`。
 
 ## 验证缓存前后的一致性
 
-请使用可信的本地模型及对应后端。测试比较多次前向传播得到的能量、力和可训练参数的梯度，并统计启用和禁用缓存时的图转换次数。
+在已安装对应后端的环境中，下面这条测试会对比启用与禁用图缓存时的能量、力和可训练参数梯度，并统计图转换次数：
 
 ```sh
 MLIPTUNE_MATRIS_WEIGHT=/path/to/model.pth.tar \
@@ -68,27 +68,27 @@ MLIPTUNE_MACE_WEIGHT=/path/to/model.model MLIPTUNE_MACE_HEAD=default \
 python -m unittest discover -s tests -p test_training_cache_backends.py
 ```
 
-请分别为要测试的后端设置检查点变量。
+只需设置你要测试的那个后端对应的环境变量即可。
 
 ## CUDA 显存与计时
 
-通过 `training.memory_mode` 选择下列策略。
+通过 `training.memory_mode` 选择 PyTorch 自动微分张量的存放方式：
 
-| 策略 | 行为 |
+| 策略 | 行为说明 |
 | --- | --- |
-| `cpu_offload` | 默认策略。在 CUDA 上将自动微分保存的张量移到主机锁页内存。申请批处理资源时需预留足够的主机内存。 |
-| `gpu` | 将保存的张量留在 CUDA 设备上。适合显存能容纳最大训练帧的情况。 |
-| `checkpoint` | 为 MatRIS 启用激活重计算。后端遇到不支持的检查点操作时会报错。 |
+| `cpu_offload` | 默认策略。在 CUDA 上把保存的张量挪到主机锁页内存，提交作业时请预留充足的主机 RAM。 |
+| `gpu` | 将张量留在显存中，适合显存足够装下最大训练帧的情况。 |
+| `checkpoint` | 为 MatRIS 开启激活重计算（遇到不支持的操作会直接报错）。 |
 
-`train/report.json` 包含选中拟合的 `epoch_history` 及各层配置和委员会的完整历史。每轮记录采样得到的进程常驻内存（RSS）、适用时的 CUDA 已分配和已预留显存峰值、不含检查点写入的训练时间，以及每次优化器更新的平均耗时。比较稳定运行性能时选用靠后的轮次。各模式用新进程启动，保证主机内存基线可比。
+`train/report.json` 除了保存选中拟合的 `epoch_history`，也保留了各层配置和委员会成员的完整历史，含进程 RSS、CUDA 已分配/已预留显存峰值、不含写盘的训练时间以及单次更新平均耗时。比较稳态速度时建议看靠后的 epoch，并在新进程中分别启动各模式以保持干净的内存基线。
 
 ## 平衡损失项
 
-默认 `loss_normalization = "none"` 和 `loss_type = "mse"` 沿用加权均方误差。若要按物理目标衡量残差，设置 `loss_normalization = "gates"`，并在 `[gates]` 中为启用项提供正尺度。对应键为 `force_eV_A`、`energy_eV_per_atom`、`stress_eV_A3` 和 `pair_eV`。能量损失使用每原子残差，构型对损失仍单独安排更新。
+默认的 `loss_normalization = "none"` 和 `loss_type = "mse"` 计算常规加权均方误差。如果想按物理目标统一衡量残差，可设 `loss_normalization = "gates"`，并在 `[gates]` 里为启用项给出正尺度（`force_eV_A`、`energy_eV_per_atom`、`stress_eV_A3`、`pair_eV`）。能量项按每原子残差计算，构型对仍按独立批处理调度。
 
-设置 `loss_type = "huber"` 和正值 `huber_delta` 可在零附近使用二次损失、在尾部使用线性损失。按阈值归一化时，delta 表示阈值的倍数。直接使用原始残差时，delta 沿用各项输入单位。
+将 `loss_type` 设为 `"huber"` 并指定正值 `huber_delta`，可以在零附近保留二次损失、在大误差尾部转为线性损失。开启阈值归一化时，`huber_delta` 是阈值的倍数；否则沿用原始物理单位。
 
-`training-plan` 列出所选目标、权重与尺度。每轮报告加权后的各项损失及其在单帧目标中的占比。未启用项对该目标的贡献为零。
+`training-plan` 会打印所选目标、权重和尺度；每轮报告会记录加权后的各项损失及其占单帧目标的比例（未启用项贡献为 0）。
 
 ## 混合组分回放中的 L2-SP
 
@@ -101,6 +101,6 @@ pair_weight = 1.0
 loss_normalization = "gates"
 ```
 
-设可训练标量参数共有 N 个。默认 `l2_reduction = "mean"` 将参数相对初始检查点的偏移平方和乘以 `l2_strength / N`。采用 `"sum"` 时乘以 `l2_strength`。在相同可训练层配置下，将均值模式的系数除以 N 即得等效的求和模式系数。
+设可训练标量参数共有 N 个。默认 `l2_reduction = "mean"` 把参数相对初始权重的偏移平方和乘以 `l2_strength / N`；改为 `"sum"` 则直接乘以 `l2_strength`（同一配置下把 `mean` 系数除以 N 即可得到等效的 `sum` 系数）。
 
-报告记录各轮及入选检查点的参数均方根偏移。若某轮加权总损失非零，且已启用的 L2-SP 项占比低于 0.0001，`warnings` 中会出现 `l2_sp_contribution_negligible`。应结合加权占比、参数均方根偏移和留出集能量误差判断效果。对照开发集与固定回归集，用 `pair_weight` 平衡力和同组分能量差。修改可训练层或 `l2_strength` 后，重新检查两项占比。上面的数值可作为在开放数据集上校准的起点。
+报告会记录每轮及最终选中模型的参数均方根偏移。如果某轮总加权损失非零，但启用的 L2-SP 项占比不到 0.0001，`warnings` 中会出现 `l2_sp_contribution_negligible`。建议结合加权占比、参数均方根偏移和留出集误差一起评估，改动可训练层或 `l2_strength` 后记得重新核对两项占比。

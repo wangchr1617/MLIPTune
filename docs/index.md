@@ -1,30 +1,30 @@
 # MLIPTune
 
-Fine-tune a pretrained interatomic potential on a limited reference budget. MLIPTune selects structures, checks CP2K or VASP labels, trains MatRIS or MACE and evaluates the admitted checkpoint on a separate set.
+MLIPTune helps you fine-tune pretrained **MACE** and **MatRIS** interatomic potentials when reference DFT calculations are expensive. It selects candidate structures, validates CP2K or VASP labels, trains the chosen model layers, and evaluates the winning checkpoint on a separate dataset.
 
-[MACE](mace.md)  [MatRIS](matris.md)  [Examples](gallery.md)  [Python API](python-api.md)
+[MACE](mace.md)  [MatRIS](matris.md)  [Tutorials](gallery.md)  [Python API](python-api.md)
 { .paths }
 
 ## Check forces with a displacement scan
 
 [![Check forces with a displacement scan](examples/force_scan.png){ .plot }](force_scan.md)
 
-In this synthetic replay the open circles show the negative slope of the energy curve. [Run the ASE example](force_scan.md)
+In this synthetic replay, the open circles show the negative numerical slope of the energy curve overlaid on the ASE force. [Run the ASE example](force_scan.md)
 { .caption }
 
 ## Install
 
-Use Python 3.11 or newer. To install the release covered here, run
+Install the core package on Python 3.11 or later. (The interfaces described in this manual require 0.8.0 or later.)
 
 ```sh
-python -m pip install mlip-tune==0.8.0
+python -m pip install mlip-tune
 ```
 
-For a checkout, use `python -m pip install .` at the repository root. For an offline machine, bring the package and dependency wheels. See the [tested Python 3.12 environment](https://github.com/wangchr1617/MLIPTune/blob/main/requirements-replay.txt).
+From a source checkout, run `python -m pip install .` at the repository root. For offline machines, bring the package together with its dependency wheels; see [requirements-replay.txt](https://github.com/wangchr1617/MLIPTune/blob/main/requirements-replay.txt) for a tested Python 3.12 set.
 
 ## Run a first offline cycle
 
-In an empty directory on a POSIX system, create a synthetic periodic silicon project. No GPU, model weights, PLUMED or external electronic structure engine is needed.
+Create a synthetic periodic silicon project in an empty directory on Linux or macOS. This replay needs no GPU, model weights, PLUMED, or external DFT engine.
 
 ```sh
 mlip-tune --version
@@ -34,7 +34,7 @@ mlip-tune init --config demo/project.toml --run run
 mlip-tune run --run run --text
 ```
 
-Review `run/propose/report.json`. To accept this demonstration plan unchanged, continue with
+Review `run/propose/report.json`. To accept the demonstration plan as written and finish the cycle, run:
 
 ```sh
 mlip-tune run --run run --reviewed-plan run/propose/report.json
@@ -42,16 +42,16 @@ mlip-tune validate --run run
 mlip-tune summary --run run --text
 ```
 
-Check the training report for `admitted: true` and the validation report for `passed: true` and `evaluation_kind: "synthetic_replay"`. This verifies the workflow. Assess physical accuracy separately with independent reference data.
+Check that the training report shows `admitted: true` and the validation report shows `passed: true` with `evaluation_kind: "synthetic_replay"`. This confirms the software pipeline works end to end; physical accuracy must still be evaluated against independent reference data.
 
 ## Bring your own data
 
-1. Pick a [scientific recipe](recipes.md), [import trajectories](prepare.md) and review the [project TOML](project-config.md).
-2. Follow the [workflow guide](workflow-guide.md) to inspect the plan. Choose a [sampling method](sampling.md) and a [fine-tuning strategy](strategies.md).
-3. Set up the [reference calculation](reference.md) and transfer the frozen inputs to the [cluster](cluster.md).
-4. Install [MACE](mace.md) or [MatRIS](matris.md). Choose [losses and memory settings](training-engine.md) and use the [Python API](python-api.md) to attach a verified checkpoint to ASE.
-5. For recoil studies, [check short-range repulsion and the LAMMPS interface](joint.md) before using the MACE potential.
+1. Pick a [scientific recipe](recipes.md), [import your trajectories](prepare.md), and review the [project TOML settings](project-config.md).
+2. Follow the [workflow guide](workflow-guide.md) to inspect your plan, then choose a [sampling method](sampling.md) and a [fine-tuning strategy](strategies.md).
+3. Configure your [CP2K or VASP reference](reference.md) and transfer the prepared label pack to a [cluster](cluster.md).
+4. Install [MACE](mace.md) or [MatRIS](matris.md), tune your [losses and memory settings](training-engine.md), and attach the trained checkpoint to ASE through the [Python API](python-api.md).
+5. Before running collision or recoil simulations with a MACE potential, [check short-range repulsion and the LAMMPS handoff](joint.md).
 
 ## Changes in 0.8.0
 
-To use the [0.8.0 interfaces](development.md), install the 0.8.0 checkout or wheel and verify that `mlip-tune --version` reports `0.8.0`. See [Run handoffs](run-handoffs.md) for MACE stress fitting, sealed evaluation and LAMMPS export. For older hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07).
+Release 0.8.0 adds MACE stress fitting, source-group splitting, portable run handoffs, and LAMMPS export. See [Changes in 0.8.0](development.md) for an overview and [Run handoffs](run-handoffs.md) for complete examples. If you are migrating a 0.7 run with hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07).

@@ -3,7 +3,7 @@ import ast
 import os
 from pathlib import Path
 import re
-import shutil
+import nbformat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -15,13 +15,15 @@ import yaml
 
 docs = Path("docs")
 site = Path(os.environ.get("DOCS_SITE_DIR", "site")).resolve()
+if "--built" not in sys.argv:
+    subprocess.run([sys.executable, "-m", "mkdocs", "build", "--strict", "-d", site], check=True)
 config = yaml.load(Path("mkdocs.yml").read_text(), Loader=yaml.BaseLoader)
 base = config["site_url"]
 package = "mlip_tune" if "MLIPTune" in base else "tdekit"
 nav = config["nav"]
 assert 5 <= len(nav) <= 6
 pages = re.findall(r"[\w-]+\.md", str(nav))
-assert 16 <= len(pages) <= 20
+assert len(pages) == len(set(pages))
 titles = config["plugins"][1]["i18n"]["languages"][1]["nav_translations"]
 for group in nav:
     for key, entries in group.items():
@@ -35,13 +37,17 @@ exports = next(ast.literal_eval(node.value) for node in
                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "__all__")
 for prefix in ("", "zh/"):
     assert (site / prefix / "index.html").is_file()
-for page in pages:
+books = sorted((docs / "notebooks").glob("*.ipynb"))
+assert len(books) == (5 if package == "mlip_tune" else 6)
+generated = {book.stem + ".md" for book in books}
+assert generated <= set(pages)
+for page in set(pages) - generated:
     counts = [len(re.findall(r"^## +", (docs / page.replace(".md", suffix)).read_text(), re.M))
               for suffix in (".md", ".zh.md")]
     assert counts[0] == counts[1], (page, counts)
 for lang in ("", ".zh"):
     texts = []
-    for page in pages:
+    for page in set(pages) - generated:
         source = docs / page.replace(".md", lang + ".md")
         texts.append(source.read_text())
     missing = set(name for name in exports if name not in "\n".join(texts))
@@ -51,7 +57,7 @@ private = re.compile(r"(?i)(?<![a-z0-9])(?:w12|w4|n04)(?!\d)|_validation/|cluste
 for source in subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "--",
                                       "docs", "examples", "legacy", "README.md"], text=True).splitlines():
     path = Path(source)
-    if path.is_file() and path.suffix in {".md", ".py", ".toml", ".json", ".pbs", ".sh", ".inp"}:
+    if path.is_file() and path.suffix in {".md", ".py", ".toml", ".json", ".pbs", ".sh", ".inp", ".ipynb"}:
         assert not private.search(source + "\n" + path.read_text()), source
         if path.suffix == ".py":
             ast.parse(path.read_text(), filename=source)
@@ -80,14 +86,52 @@ for page, href in links:
         assert unquote(target.fragment) in ids.get(path, set()), (page, href)
 print(f"Checked {len(ids)} pages and {len(links)} references")
 
-scripts = sorted((docs / "examples").glob("*.py"))
-assert 5 <= len(scripts) <= 6
-with TemporaryDirectory() as tmp:
-    root = Path(tmp).resolve()
-    if package == "tdekit":
-        shutil.copytree("examples", root / "examples")
-    shutil.copytree(docs / "examples", root / "docs/examples")
-    for script in scripts:
-        print(script, flush=True)
-        subprocess.run([sys.executable, str(script)], cwd=root, check=True,
-                       env=dict(os.environ, MPLBACKEND="Agg"))
+
+for source in books:
+    slug = source.stem
+    original = nbformat.read(source, as_version=4)
+    code = [c.source for c in original.cells if c.cell_type == "code"]
+    assert code and all(not c.get("outputs") for c in original.cells), slug
+    sections = []
+    rendered = []
+    for lang, prefix in [("en", ""), ("zh", "zh/")]:
+        page = site / prefix / slug / "index.html"
+        article = BeautifulSoup(page.read_text(), "html.parser").article
+        assert article.h1 and not private.search(article.get_text()), page
+        sections.append([h["id"] for h in article.select("h2")])
+        assert sections[-1], page
+        overview = BeautifulSoup((site / prefix / "gallery/index.html").read_text(), "html.parser")
+        anchors = {a["href"].split("#", 1)[1] for a in overview.select("article a[href]")
+                   if a["href"].startswith(f"../{slug}/#")}
+        assert anchors == set(sections[-1]), (page, anchors, sections[-1])
+        buttons = article.select("a[download]")
+        assert len(buttons) == 2, page
+        for button in buttons:
+            local = (page.parent / button["href"]).resolve()
+            assert local.is_relative_to(site) and local.is_file(), local
+            assert local.name in {slug + ".py", slug + ".ipynb"}
+            if local.suffix == ".ipynb":
+                notebook = nbformat.read(local, as_version=4)
+                nbformat.validate(notebook)
+                for cell in notebook.cells:
+                    for result in cell.get("outputs", []):
+                        assert not private.search(result.get("text", "")), local
+                inputs = [c for c in notebook.cells if c.cell_type == "code"]
+                assert [c.source for c in inputs] == code
+                assert all(c.execution_count and not any(o.output_type == "error" for o in c.outputs)
+                           for c in inputs), local
+            else:
+                program = local.read_text()
+                assert all(block.rstrip() in program for block in code)
+                with TemporaryDirectory() as tmp:
+                    subprocess.run([sys.executable, local], cwd=tmp, check=True,
+                                   env=dict(os.environ, MPLBACKEND="Agg", CUDA_VISIBLE_DEVICES=""),
+                                   timeout=120)
+        assert {Path(a["href"]).suffix for a in buttons} == {".ipynb", ".py"}
+        assert len(article.select(".nb-input")) == len(code)
+        outputs = [node.get_text() for node in article.select("pre.nb-output")]
+        figures = [Path(node["src"]).name for node in article.select("img.plot")]
+        assert outputs and figures, page
+        rendered.append((outputs, figures))
+    assert sections[0] == sections[1] and rendered[0] == rendered[1], slug
+    print(f"{slug}: {len(code)} cells, both languages and downloads verified")

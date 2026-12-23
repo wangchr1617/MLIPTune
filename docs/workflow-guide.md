@@ -1,13 +1,10 @@
 # Running an MLIPTune workflow
 
-For periodic crystals, [import trajectories](prepare.md) in separate training, development and independent groups. Choose [MACE](mace.md) or [MatRIS](matris.md), review the sampling budget and request only missing labels. Select a candidate on the development set and reserve independent scoring for the final check.
+For periodic crystals, start by [importing your trajectories](prepare.md) into separate training, development, and independent sets. Pick [MACE](mace.md) or [MatRIS](matris.md), review the labeling budget, and compute DFT references only for missing frames. Select your candidate on the development set and save the independent set for one final check.
 
 ## Terminal and script output
 
-The CLI defaults to readable summaries on a terminal and canonical JSON when
-the output is piped or redirected. Use `--text` or `--json` to override
-the default, or select `--format auto|text|json`. These options work before
-or after the command, including nested commands.
+The CLI adapts its output automatically: you get readable summaries in a terminal and canonical JSON when stdout is piped or redirected. Override this anytime with `--text`, `--json`, or `--format auto|text|json`, placed before or after the command (including nested subcommands):
 
 ```sh
 mlip-tune --json status --run run
@@ -15,17 +12,13 @@ mlip-tune summary --run run --json
 mlip-tune --text run --run run
 ```
 
-`status` retains the stage and label fields used by existing scripts.
-`summary` includes the active round, development and independent metrics,
-and warnings. In terminal output, follow the command under **Next step**
-when the workflow reaches a handoff. **Next step** can prompt for a path
-when the workflow does not have it, such as the external reference directory.
+`status` keeps the stage and label fields expected by existing scripts, while `summary` adds the active round, development and independent metrics, and warnings. When a workflow pauses for review or external input, follow the command printed under **Next step** (it will prompt you if a path such as the external reference directory is still needed).
 
 ## Task numbers
 
-Existing scripts can also use the `matris-workflow` command. List supported backend adapters with `mlip-tune backends`.
+Existing scripts can still invoke `matris-workflow` as an alias. Run `mlip-tune backends` to list installed backend adapters.
 
-Run `mlip-tune` in a terminal to open the menu. Choose a group to see its tasks, or enter a task and its arguments directly. Enter `?` for the full menu and `0` to exit. Run `mlip-tune tasks` for the same catalog. In scripts, use `-task` or `--task`, for example `mlip-tune -task 501 --help`. Numbered and named commands take the same options and use the same output formats.
+Running `mlip-tune` interactively in a terminal opens a task menu: pick a group to browse, or type a task number and arguments directly (`?` prints the full menu and `0` exits). Run `mlip-tune tasks` to list the same catalog, and use `-task` or `--task` in scripts (for example `mlip-tune -task 501 --help`). Numbered and named commands accept the same options and output formats.
 
 | Number | Named command |
 | --- | --- |
@@ -38,28 +31,27 @@ Run `mlip-tune` in a terminal to open the menu. Choose a group to see its tasks,
 | 601 | `validate` |
 | 701 / 702 / 703 | `plot forces` / `plot pca` / `plot diagnostics` |
 
-Several operations use named commands only. Append `--help` to inspect the inputs before running one.
+A few newer utilities are available by named command only; pass `--help` to inspect their inputs:
 
 | Operation | Commands | Guide |
 | --- | --- | --- |
 | Split related records | `grouped-split` | [Source groups](source_split.md) |
 | Transfer a Run | `archive-run`, `restore-run`, `stage` | [Handoffs](run-handoffs.md) |
-| Inspect repulsion and convert a checkpoint | `scan-dimers`, `export-lammps`, `validate-irradiation` | [MACE](mace.md) |
-| Review unlabelled frames | `quarantine-feedback` | [Candidate quarantine](python-api.md#recoil-candidate-quarantine) |
+| Inspect repulsion and export a checkpoint | `scan-dimers`, `export-lammps`, `validate-irradiation` | [MACE](mace.md) |
+| Quarantine unlabelled recoil frames | `quarantine-feedback` | [Candidate quarantine](python-api.md#recoil-candidate-quarantine) |
 
-Some tasks take a subtask number followed by a value. Add `--help` after the subtask number to see its options.
+Some tasks also accept a subtask number followed by a value (add `--help` after the subtask number to see its flags):
 
 ```sh
 mlip-tune -task 202 2 3 --run run --output reviewed-plan.json
 mlip-tune -task 501 2 2 --profiles readout last_block --run run
 ```
 
-The first command writes a draft with a three-label budget after task 202 has made a proposal. It checks the recipe minimum and the project's budget limit. Use task 203 with `--file reviewed-plan.json` to freeze it. The second command estimates two epochs of work per profile after task 401. Use the estimate to set `[training]` in the project file for a new run. The estimate leaves the current run and its settings intact.
+The first command drafts a revised plan with a budget of three labels after task 202 has created a proposal (enforcing both the recipe minimum and the project cap); pass it to task 203 with `--file reviewed-plan.json` to freeze it. The second estimates two epochs of training per profile after task 401 without altering the current run or its settings, so you can tune `[training]` before starting a new run.
 
 ## Python API
 
-Run this replay in a separate fresh directory. The calculator returned by
-`run.calculator()` can be attached to an ASE structure.
+In a fresh directory, you can drive the entire synthetic replay from Python and attach the returned ASE calculator directly to a structure:
 
 ```python
 from mlip_tune import Run, make_example
@@ -79,58 +71,56 @@ calculator = run.calculator()
 assert run.validate()["passed"]
 ```
 
-See the [Python API guide](python-api.md) for import, ASE consumption, and errors.
+See the [Python API guide](python-api.md) for data import, ASE inference, and error handling.
 
 ## Real runs
 
-For chloride interfaces start with the [MatRIS template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/project.toml) or [MACE template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/mace.toml) and the [data inventory](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/inventory.json). Both templates omit `recipe` to use the default chloride interface protocol. Use paths relative to the project file and supply local model checkpoints, CP2K assets, and reference data. For other systems, see [Scientific recipes](recipes.md). Run `mlip-tune check --config project.toml` to verify input files and configuration, and `mlip-tune doctor --config project.toml` to inspect the runtime. Use the [tested MatRIS installation](matris.md), or install MACE dependencies with `python -m pip install 'mlip-tune[mace]==0.8.0'`. MACE infers a unique head. For multiple heads, specify the exact case-sensitive name. The MACE-MH-1 template uses `omat_pbe` as a starting head. Validate the target configuration on your site before production use.
+For chloride solid-electrolyte interfaces, start from the [MatRIS template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/project.toml) or [MACE template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/mace.toml) together with [inventory.json](https://github.com/wangchr1617/MLIPTune/blob/main/examples/chloride-electrolyte/inventory.json). Both templates omit `recipe` to select the default chloride interface protocol. Keep paths relative to the project file and supply local checkpoints, CP2K assets, and reference labels. For other systems, see [Scientific recipes](recipes.md).
 
-- **Environment.** If the host needs shell settings, copy [`.env.example`](https://github.com/wangchr1617/MLIPTune/blob/main/.env.example) to `.env`, edit it, and load it with `. ./.env`. The CLI reads project settings from TOML. Your shell supplies variables such as `PLUMED_KERNEL`.
-- **Structures.** Use one structure per EXTXYZ file, with unique integer `atom_id` values and a boolean `mobile` field on sampling seeds. The chloride interface template assumes XY periodicity and a neutral, closed-shell system. Check the reaction atom IDs against each input structure.
-- **Reference data.** Use the same [reference protocol](reference.md) across labels. See `run/labels/<case>/label.json` for the accepted format, including geometry and asset hashes, energy in eV, and forces in eV/angstrom. Split periodic data by trajectory or another independent group. For chloride interfaces, preserve the water-network split. Record the independent label hashes in the inventory and keep the labels with the evaluator.
-- **Execution.** Add `--execute` to `diagnose`, `sample`, `select` (committee), `train`, and `validate` for real runs, or pass `execute=True` in Python. Independent scoring also needs `--evaluation-root`. The guided `run` command pauses for plan review, reference results, and independent validation. Resume with `--reviewed-plan`, `--results`, or `--execute` as indicated in its output.
+Run `mlip-tune check --config project.toml` to inspect files and configuration, and `mlip-tune doctor --config project.toml` to check your runtime. Follow the [MatRIS installation notes](matris.md) or install MACE with `python -m pip install 'mlip-tune[mace]'`. MACE detects a unique head automatically; for multihead checkpoints (such as `omat_pbe` in the MACE-MH-1 template), set the exact case-sensitive name.
 
-For periodic solids, turn EXTXYZ trajectories and existing reference labels into a project with [`mlip-tune prepare`](prepare.md). The [periodic example](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml) shows the project format. Periodic runs support phonon displacements, one-shot parallel MD, and multibranch MD with checkpoint updates at fixed intervals. See the [strategy settings](strategies.md) for dynamic committees and MACE multihead replay.
+- **Environment:** If your host needs shell variables such as `PLUMED_KERNEL`, copy [`.env.example`](https://github.com/wangchr1617/MLIPTune/blob/main/.env.example) to `.env`, edit it, and source it with `. ./.env`. Project settings live in TOML.
+- **Structures:** Store one configuration per EXTXYZ file with unique integer `atom_id` values, plus a boolean `mobile` property on sampling seeds. The chloride interface template assumes XY periodicity and a neutral, closed-shell system; verify the reaction atom IDs on every input structure.
+- **Reference data:** Use one [reference protocol](reference.md) per project. Accepted labels follow `run/labels/<case>/label.json` (geometry and asset hashes, energy in eV, forces in eV/Å). Keep periodic trajectories or water-network groups intact across splits, record independent label hashes in the inventory, and keep the held-out labels with the evaluator.
+- **Execution:** Real runs require `--execute` on `diagnose`, `sample`, `select` (committee), `train`, and `validate` (or `execute=True` in Python), plus `--evaluation-root` for independent scoring. The guided `run` command pauses automatically for plan review, label collection, and final validation; resume with `--reviewed-plan`, `--results`, or `--execute`.
 
-For three-dimensional MatRIS runs, try the [Si stress and NPT template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/si-stress.toml). See [isotropic NPT and branch restarts](sampling.md#isotropic-npt-sampling), [stress labels and joint fitting](training-engine.md#matris-stress-loss), and [safe fixed-cell sampling](sampling.md).
+For periodic solids, convert EXTXYZ trajectories and existing labels with [`mlip-tune prepare`](prepare.md) (see the [periodic template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml)). Periodic runs support phonon displacements, one-shot parallel MD, and multibranch iterative MD. For three-dimensional MatRIS runs with stress and variable-cell dynamics, start from [si-stress.toml](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/si-stress.toml) and read [isotropic NPT sampling](sampling.md#isotropic-npt-sampling) and [stress fitting](training-engine.md#matris-stress-loss).
 
 ### Fine-tuning
 
-DFT errors on the development set guide the chloride interface plan. The default sampler uses PLUMED for restrained optimization in each reaction window. Use `[sampling].strategy = "trajectory_pool"` to import windows from precalculated trajectory branches. State checks and farthest-point sampling in PCA space select frames to label. [Strategy settings](strategies.md) shows how to add a force-disagreement filter, train with or without historical labels, and constrain parameter drift.
+In the chloride interface recipe, development-set DFT errors guide the plan. The default sampler runs restrained optimization with PLUMED in each reaction window, or you can set `[sampling].strategy = "trajectory_pool"` to import precomputed branches. State checks and PCA/FPS select which frames get labeled; see [strategy settings](strategies.md) to add committee filtering, historical replay, or starting-weight regularization.
 
-Task **501** shows the frame and energy-pair counts, missing labels, and update budget without loading the model. For real runs, task **502** uses `[training].profiles` to compare training the readout (`readout`), the readout and last interaction block (`last_block`), the readout and last two interaction blocks (`last_two_blocks`), or the full model (`full`). All profiles start from the same checkpoint and use the same training data, settings, and update order.
+Task **501** previews frame and energy-pair counts, missing labels, and update budgets without loading the model. For real runs, task **502** compares the profiles listed in `[training].profiles` (`readout`, `last_block`, `last_two_blocks`, or `full`), starting every profile from the same checkpoint, data, and update order.
 
-Each epoch gets a checkpoint and a development score. Among candidates that pass development and historical regression checks, the workflow chooses the one with the lowest worst-case error relative to the thresholds. Task **601** then scores it on the independent set. If no candidate passes, validation reports `heldout_pending` and leaves the independent labels unread.
+After each epoch, MLIPTune saves a checkpoint and scores it on the development set. Among candidates that pass all development and regression checks, it selects the one with the smallest worst-case error relative to the thresholds, then evaluates it in task **601**. If no candidate passes, validation reports `heldout_pending` and leaves the independent labels unread.
 
 ## Reference handoff
 
-After `label prepare --run run`, copy the entire `run/label-pack/` directory to the compute host. It contains the case list, input files, hashes, and launcher. From the directory containing the copied `label-pack/`, run a case with your site's launcher and resource settings.
+After running `label prepare --run run`, copy the entire `run/label-pack/` directory to your compute host. It bundles the case list, input files, checksums, and launcher script. From the parent directory containing the copied `label-pack/`, run a case using your site launcher:
 
 ```sh
 case_id=$(head -n 1 label-pack/case-list.txt)
 sh label-pack/run_case.sh "$case_id" "$PWD/results" mpiexec -n 32 cp2k.psmp
 ```
 
-For a batch system, generate an offline script with `mlip-tune label script --bundle run/label-pack --scheduler slurm --output label.slurm`. OpenPBS and Torque templates are also available. See [cluster jobs](cluster.md) for CP2K and VASP launchers.
+For cluster queues, generate a batch script offline with `mlip-tune label script --bundle run/label-pack --scheduler slurm --output label.slurm` (OpenPBS and Torque are also supported; see [cluster jobs](cluster.md)). Bring the results back and run `mlip-tune label collect --run run --results results`. Exit code 3 means some labels are missing or failed: rerun only those cases into a new results directory and collect again, while already accepted labels are reused.
 
-Bring the results back and run `mlip-tune label collect --run run --results results`. Exit code 3 means some labels are missing or failed. Rerun just those cases into a new results directory and collect again. Accepted labels are reused.
+For small periodic cells, set `kpoints = [6, 6, 6]` and optional `gamma_centered = true` under `[cp2k]`; the collector verifies the actual mesh and cutoffs from the log against your frozen protocol. (The default stays Γ-only for historical compatibility, so choose a converged mesh for your property.) Phonon reports record the displacement in Å together with CP2K input and output hashes.
 
-For small periodic cells, specify the electronic integration mesh in `[cp2k]` with `kpoints = [6, 6, 6]` and optional `gamma_centered = true`. The collector checks the actual mesh and cutoffs in the log against the frozen protocol. The defaults retain the historical electronic Γ-only path. Select a converged mesh for the property of interest. The phonon displacement report separately records the displacement in Å and the CP2K input and output hashes.
-
-For VASP, see the [VASP inputs and collection checks](reference.md#vasp). Set `[cp2k].stress = true` to request CP2K analytical stress for a three-dimensional periodic reference calculation. The collector converts the CP2K pressure tensor to tensile-positive ASE stress in eV/Å³ and records the convention in the receipt. Use `[training].stress_weight` with MatRIS or MACE to include stress in the fit.
+For VASP, see [VASP inputs and checks](reference.md#vasp). To include analytical stress from CP2K on a 3D periodic cell, set `[cp2k].stress = true`; the collector converts CP2K's pressure tensor to tensile-positive ASE stress in eV/Å³ and records the convention in the receipt. Pair this with `[training].stress_weight` in MatRIS or MACE.
 
 | Report in the run directory | What to check |
 | --- | --- |
 | `label-pack/report.json` | Cases, geometry and input hashes, and reference settings |
 | `collection.json` | Accepted labels, missing labels, and failure reasons |
-| `labels/<case>/receipt.json` | Frozen reference protocol and input/output digests |
-| `continuation/report.json` | Exploration check, budget, and the next decision for adaptive MD |
+| `labels/<case>/receipt.json` | Reference protocol and input/output digests |
+| `continuation/report.json` | Exploration check, budget, and next decision for adaptive MD |
 | `train/report.json` | Update budget, checkpoint hashes, development scores, and admission |
-| `validate/report.json` | Independent scores for the starting and selected models, including stress when enabled |
+| `validate/report.json` | Independent scores for the starting and selected models (including stress when enabled) |
 
 ## Plots
 
-Plot commands export PNG, PDF, CSV, and a JSON report. Use a new output directory outside the frozen run.
+Plot commands export PNG, PDF, CSV, and a JSON report. Always point `--output` at a new directory outside the frozen run:
 
 ```sh
 mlip-tune -task 701 1 --run run --output plots/development
@@ -140,12 +130,12 @@ mlip-tune -task 702 1 --run run --output plots/selection
 | Subtask | What it plots |
 | --- | --- |
 | 701 1 / 701 2 | Force components before and after fine-tuning on the development or training set |
-| 701 3 | The same comparison on an independent set after task 601 has scored it |
+| 701 3 | The same comparison on the independent set after task 601 has scored it |
 | 702 1 | Candidate, selected, and reused windows in each PCA layer |
-| 702 2 | One named layer, passed as the next argument. Find names in `select/report.json` under `projection`. |
+| 702 2 | One named layer passed as the next argument (find names under `projection` in `select/report.json`) |
 
-Real-run force plots (701 1–3) recompute the predictions and require `--execute`. A real independent plot also requires `--evaluation-root`. Each PCA panel uses its own limits and the same scale per unit on both axes. The plot shows the first two components. FPS can use additional components. For a selection saved by an older version, start a new run to record the projection. Multihead training force plots mark each head separately and export its component MAE.
+On real runs, force plots (701 1-3) recompute predictions and need `--execute` (plus `--evaluation-root` for 701 3). Each PCA panel sets its own axis limits with equal unit scale on both axes and displays the first two components, even when FPS uses more. For selections saved by older versions, start a new run to record the projection. Multihead force plots label each head separately and export per-head component MAE.
 
 ### Strategy diagnostics
 
-Use `mlip-tune plot diagnostics` to export a strategy-specific PNG, PDF, CSV, and source report. See [diagnostic commands](strategies.md#strategy-diagnostics) for the CP2K phonon handoff, parallel trajectory comparison, iterative MD development errors, and multihead replay errors.
+Use `mlip-tune plot diagnostics` to export strategy-specific PNG, PDF, CSV, and source reports. See [diagnostic commands](strategies.md#strategy-diagnostics) for CP2K phonon spectra, parallel trajectory comparisons, iterative MD development curves, and multihead replay errors.

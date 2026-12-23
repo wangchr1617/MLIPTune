@@ -25,9 +25,10 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-docs.txt
-      - run: python -m pip install . matplotlib -r requirements-docs.txt
-      - run: mkdocs build --strict
-      - run: python tools/check_docs.py
+      - run: python -m pip install . -r requirements-docs.txt
+      - name: Execute notebooks and build both languages
+        run: mkdocs build --strict
+      - run: python tools/check_docs.py --built
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

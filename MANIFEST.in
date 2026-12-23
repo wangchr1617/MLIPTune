@@ -2,3 +2,7 @@ include requirements-replay.txt
 recursive-include docs *.md
 include examples/periodic/*.toml examples/periodic/inventory.json
 include examples/chloride-electrolyte/*.toml examples/chloride-electrolyte/inventory.json
+
+prune docs/notebooks
+prune docs/examples
+global-exclude *.ipynb

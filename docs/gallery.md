@@ -1,51 +1,51 @@
-# Five checks before using a potential
+# Tutorials
 
-Run the downloaded scripts with Python in an empty directory after installing `mlip-tune==0.8.0`. Each A example uses the CPU and writes a PNG in the current directory. Example B checks export with a mock converter. None requires a model file.
+Start with a periodic Si project or jump straight to a question about your data or potential. Each tutorial includes a downloadable notebook and Python script. Install `mlip-tune` first, then run the cells in order, offline. The times below allow for reading the output and assume a working Python environment.
 
-| Example | Input | What to check |
-| --- | --- | --- |
-| A · [Force from energy](force_scan.md) | Synthetic periodic Si | Compare the ASE force to the negative slope of the energy |
-| A · [Split by source](source_split.md) | Ten synthetic trajectories | Keep shared initial structures in one split |
-| A · [Si₂ compression](examples/si2.py) | Archived model outputs and public data | Does repulsion increase with compression? |
-| A · [Si64 parity](examples/parity.py) | Archived single points | Compare native and exported implementations |
-| B · [Export check](examples/export_check.py) | Mock weights and conversion | Check the manifest and initial validation flags |
+## Run a first project
 
-## A · Repulsion at short range
+### [Five minutes with an active learning replay](replay.md)
 
-[Download si2.py](examples/si2.py){ .md-button download }
+`CPU` `No weights` `Linux / macOS` · 5 min
 
-![Archived Si dimer forces and interval means](examples/si2.png){ .plot }
+Follow two synthetic Si frames from a proposed labeling budget to a comparison on independent data.
 
-Read panel A from left to right as the atoms approach. Lines join two samples. The MACE-MPA-0 medium and fine-tuned symbols overlap. In independent float64 scans of isolated Si₂, their radial forces dropped by 66.30% and 66.31% respectively. Repulsion stayed positive. The [universal ZBL expression](https://docs.lammps.org/stable/pair_zbl.html) without switching gives a scale for comparison. Adding it directly risks counting repulsion twice.
+[Project](replay.md#project) · [Budget](replay.md#plan) · [Selected frames](replay.md#selection) · [Reports](replay.md#reports)
 
-Panel B compares the rise in interaction energy divided by 0.2 Å. The fine-tuned potential gains 8.131454 eV, versus 27.7037 eV for DMol97. Each bar spans the full interval in the calculation. Neither value gives a point force at 1.1 Å.
+## Check the data and calculator
 
-```python
---8<-- "si2.py:compute"
-```
+### [Keep related trajectories together](source_split.md)
 
-Reference energies selected from Nordlund, Hobler and Lehtola, [Repulsive interatomic potentials calculated at three levels of theory, data v4](https://zenodo.org/records/22092149), `energies.14.14`, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We converted energy differences to interval means. The isolated-pair comparison flags a problem for collision studies. Crystal environments and electronic states require separate checks.
+`CPU` `No weights` · 3 min
 
-## A · What a small export error means
+Split 60 frames by source and see why two trajectories that start from the same structure must stay together.
 
-[Download parity.py](examples/parity.py){ .md-button download }
+[Sources](source_split.md#sources) · [Group assignments](source_split.md#groups) · [Plot the split](source_split.md#plot) · [One shared batch](source_split.md#batch)
 
-![Archived normalized discrepancies in two Si64 single points](examples/parity.png){ .plot }
+### [Check ASE forces against energy changes](force_scan.md)
 
-The native MACE and LAMMPS ML-IAP/Kokkos float64 runs used the same weights. We matched atoms by ID and converted pressure to tensile stress using ASE units. The first cell was ideal diamond Si at 5.43 Å, without pressure relaxation. The second had a small displacement. The plot divides each discrepancy by its own tolerance.
+`CPU` `No weights` · 3 min
 
-```python
---8<-- "parity.py:compute"
-```
+Move one atom through a synthetic Si lattice and compare the ASE force with the negative slope of the energy curve.
 
-Both inputs pass the interface comparison. The two implementations can still share the short-range error above.
+[Displacements](force_scan.md#scan) · [Finite differences](force_scan.md#difference) · [Overlay the curves](force_scan.md#overlay)
 
-## B · Inspect an export without loading weights
+## Decide what a model can do
 
-[Download export_check.py](examples/export_check.py){ .md-button download }
+### [When repulsion weakens under compression](si2.md)
 
-```python
---8<-- "export_check.py:export"
-```
+`CPU` `Archived values` · 4 min
 
-The script replaces numerical conversion and dtype setup in a temporary example. It checks the written manifest, distinct source and artifact hashes, and both initial validation flags set to false. The placeholder cannot run in LAMMPS. For a real conversion, obtain the trusted source digest independently, choose the correct head and follow the [joint tutorial](joint.md).
+Compare the 66.3% drop in Si₂ repulsion with universal ZBL and interval averages from public DMol97 energies.
+
+[Endpoint forces](si2.md#endpoints) · [Mean force](si2.md#mean) · [Interpret both panels](si2.md#compare)
+
+### [Inspect a MACE export and compare two Si64 single points](export_check.md)
+
+`CPU` `Mock export` `Archived errors` · 5 min
+
+Inspect an ML-IAP manifest, then use two archived comparisons to distinguish interface agreement from physical accuracy.
+
+[Runtime](export_check.md#export) · [Manifest](export_check.md#manifest) · [Normalize errors](export_check.md#errors) · [Interpret the limits](export_check.md#limits)
+
+For the steps that require actual weights and LAMMPS, continue to [MACE fitting](mace.md) and the [joint tutorial with TDEkit](joint.md).

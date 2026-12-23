@@ -1,22 +1,22 @@
 # MatRIS backend
 
-MLIPTune uses the conservative energy-and-force path in [MatRIS 1.0.0](https://pypi.org/project/matris/) with eager PyTorch. You need Python 3.12 or later and a trusted local checkpoint from the [official release](https://github.com/HPC-AI-Team/MatRIS/releases/tag/v1.0.0).
+MLIPTune uses the conservative energy-and-force path in [MatRIS 1.0.0](https://pypi.org/project/matris/) with eager PyTorch (forces come directly from differentiating the energy). You need Python 3.12 or later and a local checkpoint from the [official MatRIS release](https://github.com/HPC-AI-Team/MatRIS/releases/tag/v1.0.0).
 
-Install the optional backend where the upstream dependency set resolves:
+On platforms where the full upstream dependency set resolves cleanly, install the optional extra directly:
 
 ```bash
-python -m pip install 'mlip-tune[matris]==0.8.0'
+python -m pip install 'mlip-tune[matris]'
 ```
 
-The recorded macOS arm64 CPU run used Python 3.12.8, PyTorch 2.15.0, and MatRIS 1.0.0. MatRIS upstream declares the CUDA graph package `nvalchemi-toolkit-ops` even when the eager CPU path does not use it. The CPU case was verified by installing the official MatRIS wheel without that optional GPU runtime, with the other CPU dependencies already present. To reproduce that layout in an environment with a supported CPU PyTorch build:
+On CPU-only machines, MatRIS upstream still declares the CUDA-graph package `nvalchemi-toolkit-ops` even though the eager CPU path never calls it. Our macOS arm64 CPU test (Python 3.12.8, PyTorch 2.15.0, MatRIS 1.0.0) worked around this by installing the CPU dependencies first and then adding the official MatRIS wheel without that GPU-only package:
 
 ```bash
-python -m pip install mlip-tune==0.8.0 'torch>=2.11' 'pymatgen>=2024.9.10' ninja
+python -m pip install mlip-tune 'torch>=2.11' 'pymatgen>=2024.9.10' ninja
 python -m pip install --no-deps 'matris==1.0.0'
 python -c 'from matris.applications.base import MatRISCalculator'
 mlip-tune doctor --config /path/to/project.toml
 ```
 
-For an offline CUDA node, stage wheels for its operating system and Python version. Check that the PyTorch CUDA build supports the installed NVIDIA driver. Have the batch job run `mlip-tune doctor` and a small CUDA smoke test before training. Report dependency resolution and GPU execution separately when using `--no-deps`.
+For offline CUDA nodes, stage wheels matching the target OS and Python version, and verify that your PyTorch CUDA build supports the installed NVIDIA driver. Run `mlip-tune doctor` and a small CUDA smoke test at the start of the job. When installing with `--no-deps`, keep track of dependency resolution and GPU execution separately.
 
-Set `model.backend = "matris"`, choose `model.device = "cpu"` or a suitable CUDA device, and provide the local checkpoint path and SHA-256. The backend never replaces the input checkpoint. The train stage stores each fitted checkpoint and its optimizer history in the run directory. The benchmark case uses the official MatRIS 10M OAM checkpoint and three archived two-atom silicon CP2K labels. The development and independent evaluation geometries have separate labels and hashes.
+In your project TOML, set `model.backend = "matris"`, pick `model.device = "cpu"` or a CUDA device, and provide the local checkpoint path and SHA-256 digest. MLIPTune never modifies your starting checkpoint; each fitted epoch and its optimizer history go into the run directory. The reference benchmark used the official MatRIS 10M OAM checkpoint with three two-atom silicon CP2K labels, keeping development and independent evaluation geometries and hashes separate.

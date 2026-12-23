@@ -1,21 +1,26 @@
 # MACE backend
 
-Use a trusted native `.model` checkpoint for fitting. A converted LAMMPS file is a simulation artifact. Keep the native model, its source, license, digest and head name with the training records.
+MLIPTune fine-tunes native MACE `.model` checkpoints and exports converted files for LAMMPS simulations. Keep the native checkpoint, its source, license, SHA-256 digest, and target head name together with your training records so every run stays reproducible.
 
 ## Install and select a head
 
+Install MLIPTune with the `mace` extra and confirm that the backend is visible:
+
 ```sh
-python -m pip install 'mlip-tune[mace]==0.8.0'
+python -m pip install 'mlip-tune[mace]'
 mlip-tune backends
 ```
 
-The extra requests `mace-torch>=0.3.16,<0.4`. Check the installed PyTorch build against the intended device. A single head with metadata is inferred. For multiple heads, set the exact, case-sensitive `model.head` for the reference method. The [periodic template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml) uses `omat_pbe` for MACE-MH-1. A checkpoint with `default` requires that spelling. See [legacy single-output models](python-api.md#upgrading-from-07) before loading an older checkpoint.
+This extra requires `mace-torch>=0.3.16,<0.4`. Make sure your installed PyTorch build matches the CPU or CUDA device you plan to use. When a checkpoint has only one head with metadata, MLIPTune detects it automatically. For multihead models, set `model.head` explicitly using exact case-sensitive spelling. For instance, the [periodic template](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml) selects `omat_pbe` from MACE-MH-1, and a checkpoint whose head is named `default` must use lowercase. See [legacy single-output models](python-api.md#upgrading-from-07) if you are loading an older pre-head checkpoint.
 
-Start with `device = "cpu"`. CPU loading remaps embedded e3nn TorchScript modules even when weights were saved on CUDA. To fit on an assigned GPU, choose `cuda` or a visible device such as `cuda:0` before initialization. Check actual device use on the target host. Loading a native checkpoint can execute code. Only use a model whose origin and digest you have independently verified.
+Starting with `device = "cpu"` is usually simplest for quick checks. Even if a checkpoint was saved on CUDA, CPU loading remaps embedded `e3nn` TorchScript modules automatically. When you move to an allocated GPU, set `cuda` or a specific device such as `cuda:0` before initializing the run, and confirm GPU usage on the compute node.
+
+!!! warning "Loading native checkpoints"
+    PyTorch native `.model` files can execute arbitrary Python code when loaded. Only use checkpoints whose origin and SHA-256 digest you have independently checked.
 
 ## Prepare a periodic silicon fit
 
-Supply separate [source groups](source_split.md) for training, development and independent evaluation. This example assumes CP2K assets, accepted training and development labels under `open-labels/`, and a [prevalidated external manifest](prepare.md#register-independent-labels-outside-the-project) for the independent geometries. Set `MODEL` to the native file and `HEAD` to its target head.
+Before preparing a project, split your training, development, and independent evaluation structures by [source group](source_split.md). The example below uses CP2K assets, accepted training and development labels in `open-labels/`, and a [sealed external manifest](prepare.md#register-independent-labels-outside-the-project) for the held-out geometries. Set `MODEL` to your native checkpoint path and `HEAD` to its target head:
 
 ```sh
 mlip-tune prepare --output si --trajectory train.extxyz \
@@ -28,32 +33,35 @@ mlip-tune check --config si/project.toml
 mlip-tune doctor --config si/project.toml
 ```
 
-Resolve missing inputs before initialization. For VASP, use the [VASP protocol and POTCAR settings](reference.md#vasp) in place of CP2K assets. Keep the electronic energy definition, structure identity and element order consistent within a project.
+Fix any missing inputs reported by `check` before initializing a run. To use VASP instead of CP2K, replace the CP2K asset options with the [VASP protocol and POTCAR settings](reference.md#vasp). Keep the electronic energy definition, atom ordering, and element list consistent across every structure in the project.
 
-The `ef` task uses energy and forces. To include stress, supply matching stress labels on three-dimensional periodic cells, set positive `--stress-weight` and specify a development limit with `--stress-gate`. Check for `task = "efs"` in the model settings. Stress uses tensile-positive eV/Å³ in ASE order `xx yy zz yz xz xy`. See [loss scaling](training-engine.md#matris-stress-loss).
+An `ef` model fits energies and forces. To fit stress as well, supply matching stress labels on three-dimensional periodic cells, set a positive `--stress-weight`, and specify a development threshold with `--stress-gate`. Confirm that `task = "efs"` appears in the generated model settings. MLIPTune follows the ASE convention of tensile-positive stress in eV/Å³ ordered as `xx yy zz yz xz xy` (see [loss scaling](training-engine.md#matris-stress-loss)).
 
 ## Choose trainable layers
 
-**MACE defaults to `full`. MatRIS defaults to `last_block`.** Set `training.profiles` explicitly before freezing inputs. Each profile starts from the same checkpoint.
+!!! note "Default fine-tuning profile differs by backend"
+    **MACE defaults to `full`, while MatRIS defaults to `last_block`.** Set `training.profiles` explicitly before freezing inputs so you do not accidentally fine-tune every parameter on a small dataset.
 
-| MACE profile | Parameters opened for fitting | When to compare |
+When you list multiple profiles, each run starts from the same starting checkpoint for a fair comparison:
+
+| MACE profile | Trainable parameters | Typical use case |
 | --- | --- | --- |
-| `readout` | Readouts and trainable scale/shift parameters, if present | Small reference set, fixed representation |
-| `last_block` | Also the final interaction and product blocks | Persistent local force errors |
-| `last_two_blocks` | Also the preceding interaction and product blocks | Models with at least two blocks |
-| `full` | All model parameters | Broader coverage with memory and regression checks |
+| `readout` | Readout layers plus trainable scale/shift parameters, if present | Small datasets where keeping the pretrained representation fixed helps prevent overfitting |
+| `last_block` | Readouts plus the final interaction and product blocks | Persistent local force errors after a readout-only fit |
+| `last_two_blocks` | Readouts plus the last two interaction and product blocks | Larger datasets on models with at least two blocks |
+| `full` | All model parameters | Broad configuration coverage, with sufficient memory and regression checks |
 
-With two compatible heads, [multihead replay](strategies.md) retains examples from a second task. Set a distinct `replay_head`, a positive `replay_weight` and a profile that updates shared blocks. Compare per-head errors to detect forgetting. Keep energy pairs within one head.
+If your checkpoint has two compatible heads, [multihead replay](strategies.md) lets you retain examples from a second task while adapting to the new data. Set a distinct `replay_head`, a positive `replay_weight`, and a profile that updates shared blocks. Compare errors on both heads separately to watch for forgetting, and keep energy pairs within a single head.
 
 ## Review, fit and evaluate
 
-After preflight, initialize with `mlip-tune init --config si/project.toml --run si-run`. With a compute budget, start `mlip-tune run --run si-run --execute`. Follow the [review steps](workflow-guide.md#real-runs). For active learning, check the selected structures and collect missing [reference labels](reference.md) before training. Use `mlip-tune training-plan --run si-run` to inspect update counts at that stage.
+Once preflight passes, initialize the run with `mlip-tune init --config si/project.toml --run si-run`. When compute resources are ready, start the workflow with `mlip-tune run --run si-run --execute` and follow the [review steps](workflow-guide.md#real-runs). In active learning loops, inspect the selected structures and gather any missing [reference labels](reference.md) before training; `mlip-tune training-plan --run si-run` previews the exact update count without loading the model.
 
-Compare development errors and regression limits in `train/report.json`. Inspect the worst frames before increasing model flexibility. Only an admitted candidate proceeds to independent scoring under separate authorization. Do not tune against that score. For ASE, attach `atoms.calc = run.calculator(device="cpu")` to a supported geometry as in the [Python example](python-api.md).
+In `train/report.json`, inspect both the development errors and the worst individual frames before unlocking more trainable layers. Only a candidate that passes development admission proceeds to independent scoring under separate authorization, and you should not tune hyperparameters against that final score. To run predictions in ASE, attach `atoms.calc = run.calculator(device="cpu")` to a supported geometry as shown in the [Python API guide](python-api.md).
 
 ## Export and check compatibility
 
-Conversion runs on CPU. Supply the trusted source settings described in [Run handoffs](run-handoffs.md), then choose a new output directory for each interface. To export the admitted model, set `MODEL` to the verified path from `run.checkpoint_path()` and pin its digest in place of the starting checkpoint digest.
+Model export runs on CPU. Configure the trusted source settings described in [Run handoffs](run-handoffs.md), and pick a fresh output directory for each target interface. To export your admitted model, point `MODEL` at `run.checkpoint_path()` and update the trusted SHA-256 to match that candidate checkpoint:
 
 ```sh
 mlip-tune export-lammps --model "$MODEL" --head "$HEAD" --output libtorch-si \
@@ -62,12 +70,12 @@ mlip-tune export-lammps --model "$MODEL" --head "$HEAD" --output mliap-si \
   --interface mliap --accelerator kokkos --dtype float64
 ```
 
-LibTorch needs a LAMMPS build with `pair_style mace`. ML-IAP requires cuEquivariance for conversion and Kokkos for ghost exchange. Leave `MACE_FORCE_CPU` and `MACE_ALLOW_CPU` unset. Keep `export_manifest.json` beside the artifact and verify the artifact digest separately.
+The `libtorch` interface requires a LAMMPS build with `pair_style mace`. The `mliap` interface requires `cuEquivariance` during conversion and Kokkos for ghost-atom exchange at runtime; leave `MACE_FORCE_CPU` and `MACE_ALLOW_CPU` unset. Keep `export_manifest.json` next to the exported file and verify the artifact digest separately before running MD.
 
 | Recorded combination | Scope of evidence |
 | --- | --- |
-| Python 3.12, PyTorch 2.10.0, MACE 0.3.17, e3nn 0.4.4 | CPU loading and export regression with a small test model. cuEquivariance 0.10.0 passed in this setup. 0.14.1 failed the export check. |
-| MACE-MPA-0 medium derivative, `default`, float64, ML-IAP/Kokkos, one GPU | Native and LAMMPS single points on two Si64 structures and a 1 eV interface trajectory. [Results and limits](joint.md). |
-| MACE-MH-1 template, LibTorch targets, other model and runtime combinations | Configuration or conversion support alone gives no evidence for a specific engine run. Recheck locally. |
+| Python 3.12, PyTorch 2.10.0, MACE 0.3.17, e3nn 0.4.4 | CPU loading and export regression on a small test model. `cuEquivariance` 0.10.0 passed in this setup; 0.14.1 failed the export check. |
+| MACE-MPA-0 medium derivative, `default`, float64, ML-IAP/Kokkos, one GPU | Native vs. LAMMPS single points on two Si64 structures and a 1 eV interface trajectory. See [results and limits](joint.md). |
+| MACE-MH-1 template, LibTorch targets, other model/runtime combinations | Configuration or conversion support alone does not confirm runtime parity. Re-check on your target host. |
 
-Repeat comparisons of energy per atom, maximum force-vector difference and stress components on the target runtime. Verify short-range repulsion separately before considering collision simulations.
+Whenever you change environments, compare energy per atom, maximum force-vector difference, and stress components between native MACE and LAMMPS. Screen short-range repulsion separately before attempting high-energy collision simulations.

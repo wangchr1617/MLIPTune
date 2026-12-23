@@ -1,110 +1,72 @@
 # Python API
 
-Import from `mlip_tune` in Python 3.11 or later. Install the
-[backend dependencies](workflow-guide.md#real-runs) for real model calculations.
-The bundled replay examples use ASE and synthetic references.
+Import public symbols from `mlip_tune` on Python 3.11 or later. Install the matching [backend dependencies](workflow-guide.md#real-runs) for real models; the built-in replay examples run with ASE and synthetic data.
 
 | Public symbol | Purpose |
 | --- | --- |
 | `__version__` | Installed MLIPTune release version |
-| `Run` | Initialize, resume, and inspect an auditable workflow |
-| `make_example(root, *, recipe=None)` | Create a runnable offline example and return its project TOML path |
-| `prepare_project(output, trajectories, **options)` | Import periodic EXTXYZ files and references and return artifact paths |
-| `check_config(config)` | Return a static preflight report with `passed` and `issues` |
-| `doctor(config)` | Report runtime dependencies, backend availability, and the reference launcher |
-| `write_scheduler_script(bundle, scheduler, output, **options)` | Write a PBS, Torque, or Slurm script for a frozen reference package |
-| `available_backends()` | Map backend names to capability records, including `.profiles` and `.supports_stress` |
-| `available_oracles()` | Return the supported reference-oracle names |
-| `available_recipes()` | Return the supported scientific recipe names |
-| `grouped_split(records, **options)` | Split connected groups of related observations |
-| `Run.execute_stage(stage, **options)` | Perform one reviewed scientific handoff |
-| `archive_run(run, output, **options)`, `restore_run(bundle, destination, **options)` | Transfer selected or all checkpoints and verify the Run receipt |
-| `inspect_legacy_run(source)`, `migrate_legacy_run(source, destination, *, trusted_inventory_sha256)` | Check an offline v0.7 Run and copy verified candidate hardlinks into separate files |
-| `TrustPolicy(...).activate()` | Restrict model loading and Run authentication in a compute worker |
-| `export_lammps(model, output, **options)` | Convert a trusted MACE checkpoint for the chosen LAMMPS runtime |
-| `scan_dimers(model, **options)`, `validate_irradiation(export_manifest, **options)` | Measure dimer curves and verify MD and collision evidence |
-| `quarantine_feedback(bundle, output, **options)` | Check candidate geometries and produce a private review index |
-| `irradiation_scope(protocol, **conditions)` | Report where a requested recoil is outside documented conditions |
+| `Run` | Initialize, resume, and inspect a reproducible workflow |
+| `make_example(root, *, recipe=None)` | Generate an offline example project and return its TOML path |
+| `prepare_project(output, trajectories, **options)` | Import periodic EXTXYZ files and reference labels, returning output paths |
+| `check_config(config)` | Return a static preflight report containing `passed` and `issues` |
+| `doctor(config)` | Report installed dependencies, available backends, and reference launchers |
+| `write_scheduler_script(bundle, scheduler, output, **options)` | Generate a PBS, Torque, or Slurm script for a frozen label pack |
+| `available_backends()` | Map backend names to capability records (`.profiles`, `.supports_stress`) |
+| `available_oracles()` | Return supported reference calculator names |
+| `available_recipes()` | Return built-in scientific recipe names |
+| `grouped_split(records, **options)` | Split connected groups of related records without leakage |
+| `Run.execute_stage(stage, **options)` | Run one reviewed handoff stage |
+| `archive_run(run, output, **options)`, `restore_run(bundle, destination, **options)` | Pack and restore a Run (selected or all checkpoints) with receipt checks |
+| `inspect_legacy_run(source)`, `migrate_legacy_run(source, destination, *, trusted_inventory_sha256)` | Inspect an offline v0.7 Run and copy hardlinked candidates into separate files |
+| `TrustPolicy(...).activate()` | Restrict model loading and Run verification inside a compute worker |
+| `export_lammps(model, output, **options)` | Convert a trusted MACE checkpoint for a target LAMMPS runtime |
+| `scan_dimers(model, **options)`, `validate_irradiation(export_manifest, **options)` | Compute dimer repulsion curves and verify MD/collision evidence |
+| `quarantine_feedback(bundle, output, **options)` | Inspect recoil candidate frames and create an isolated review index |
+| `irradiation_scope(protocol, **conditions)` | Report recoil parameters that fall outside documented conditions |
 
-See [Run handoffs and MACE export](run-handoffs.md) for the worker contract and examples.
+See [Run handoffs and MACE export](run-handoffs.md) for complete worker contracts and examples.
 
 ## Interfaces for workflow tools
 
-Import the following names from `mlip_tune.integration`. A client supplies
-its own scheduler and permission checks. Drivers for standalone Python, CLI
-and other platforms can consume the same periodic references.
+Import these helpers from `mlip_tune.integration` when embedding MLIPTune inside a custom script or scheduler; the caller handles job submission and permissions.
 
 | Function | Contract |
 | --- | --- |
-| `geometry(path)`, `geometry_id(atoms)`, `unordered_geometry_id(atoms)` | Read one EXTXYZ geometry with stable integer atom IDs. Compute a wrapped ID and a site ID independent of atom numbering. |
-| `source_groups(record)`, `checked_label(...)` | Normalize split provenance and check a reference against the corresponding atoms. |
-| `vasp_reference_protocol(settings)`, `parse_vasp_output(xml, atoms, spec, species_order=...)` | Verify a periodic VASP PBE reference. Preserve the requested species order and electronic free energy convention. |
-| `cp2k_reference_protocol(settings, periodic="XYZ")`, `cp2k_deck(atoms, spec, valence=...)`, `parse_cp2k_output(log, atoms, spec, include_protocol=True)` | Freeze the CP2K settings, reproduce the input, and verify observed settings against the requested reference. |
-| `mace_runtime()`, `development_predictions(run, report)` | Restore MACE import state on exit and, in an authorized worker, obtain development frames and a predictor for a verified candidate. |
+| `geometry(path)`, `geometry_id(atoms)`, `unordered_geometry_id(atoms)` | Read a single-frame EXTXYZ with stable integer atom IDs; compute wrapped geometry IDs and order-independent site IDs. |
+| `source_groups(record)`, `checked_label(...)` | Normalize provenance groups and verify a label against its structure. |
+| `vasp_reference_protocol(settings)`, `parse_vasp_output(xml, atoms, spec, species_order=...)` | Verify periodic VASP PBE runs while keeping species order and the electronic free energy convention. |
+| `cp2k_reference_protocol(settings, periodic="XYZ")`, `cp2k_deck(atoms, spec, valence=...)`, `parse_cp2k_output(log, atoms, spec, include_protocol=True)` | Freeze CP2K settings, reproduce input decks, and check parsed logs against the requested protocol. |
+| `mace_runtime()`, `development_predictions(run, report)` | Restore MACE import state on exit, and load development frames plus a predictor for a verified candidate. |
 
-Reference tools must preserve units (eV, eV/Å, tensile stress in eV/Å³ in
-xx, yy, zz, yz, xz, xy order). Keep labels from different electronic protocols
-separate. Verify the installed artifact digest when testing unreleased builds.
+All reference helpers keep units consistent (eV, eV/Å, and tensile-positive stress in eV/Å³ ordered `xx yy zz yz xz xy`). Keep labels from different DFT protocols separate. When testing unreleased builds, check the installed package digest.
 
 ### Recoil candidate quarantine
 
-An optional producer such as TDEkit can supply one search trajectory as
-`feedback.json` (up to 4 MiB) and `candidates.extxyz` (up to 64 MiB).
-No consumer-side import of the producer is required.
+An upstream tool such as TDEkit can export one search trajectory as `feedback.json` (up to 4 MiB) plus `candidates.extxyz` (up to 64 MiB). MLIPTune inspects the bundle without importing the upstream library:
 
 ```sh
 mlip-tune quarantine-feedback /path/to/bundle --output review --json
 ```
 
-Supply `--manifest-sha256` to check a separately obtained sidecar digest.
-Repeat `--exclude-sha256` for protected run, dataset, trajectory and geometry
-identities supplied through metadata alone. An empty exclusion list provides
-no cross-project overlap check. Never pass test labels to this command.
+Pass `--manifest-sha256` to check an externally recorded manifest digest, and repeat `--exclude-sha256` to screen out protected run, dataset, trajectory, or geometry IDs. (With an empty exclusion list, cross-project overlap cannot be checked.) Never pass held-out test labels to this command.
 
-The v1 JSON object has `kind="recoil_candidates"`, `schema_version=1`,
-`split="candidate"`, `dataset_sha256` and a `frames` list. The geometry
-file contains only species and Cartesian positions in Å (2–4096 atoms per frame) with a right-handed
-periodic lattice. For each frame, record a consecutive zero-based `frame_index`,
-original `source_frame`, `trajectory_sha256`, `run_sha256`, `potential_sha256`,
-unit Cartesian `direction`, `energy_eV`, `time_fs`, `seed`, `min_distance_A`,
-`uncertainty_eV_A` (nullable) and a `reason` of `high_energy`, `short_range`
-or `uncertain`. Uncertain frames need a finite nonnegative uncertainty.
-The reason, seed and uncertainty are producer annotations. Verify them
-independently before selection.
+The v1 JSON manifest sets `kind="recoil_candidates"`, `schema_version=1`, `split="candidate"`, `dataset_sha256`, and a `frames` list. Each geometry frame holds 2-4096 atoms with only species and Cartesian coordinates (Å) in a right-handed periodic cell. Per-frame metadata lists consecutive zero-based `frame_index`, `source_frame`, `trajectory_sha256`, `run_sha256`, `potential_sha256`, unit Cartesian `direction`, `energy_eV`, `time_fs`, `seed`, `min_distance_A`, nullable `uncertainty_eV_A`, and `reason` (`high_energy`, `short_range`, or `uncertain`, where `uncertain` requires a finite nonnegative uncertainty). Because those annotations come from the producer, confirm them independently before selecting frames.
 
-The new directory preserves both original files and a `review.json` index
-with `status="review_required"`. Frames with repeated wrapped atomic sites
-carry `duplicate_of` pointing to the first frame. Keep each run and trajectory
-together when reviewing candidates across bundles. The intact bundle cannot
-be passed directly to project preparation. The importer cannot detect
-metadata stripped from an arbitrary geometry file. It never assigns a split,
-spends a label budget or promotes data to training. Subsequent selection and
-labelling require a separate review and budget decision.
+The new output directory retains both original files plus a `review.json` index marked `status="review_required"`. Frames that share wrapped atomic sites point to the first occurrence via `duplicate_of`. Review each run and trajectory as a group across bundles. Quarantine never assigns a split, spends labeling budget, or moves frames into training; it only prepares candidates for human review. (An intact feedback bundle is rejected by project preparation, though stripped standalone geometry files cannot be detected automatically.)
 
 ### Physical coverage
 
-Call `mlip_tune.irradiation_scope(protocol, composition=..., energies_eV=...,
-time_step_fs=..., steps=..., temperature_K=..., cell_A=...)` to compare a
-requested recoil with the reviewed parameter domain. Include both search
-and verification energies and every initial thermal temperature.
-`coverage` compares positive energies and time step with the collision grid.
-`tde_coverage` also requires the fixed-cell NVE ensemble, exact composition and counts, a duration and
-step within the MD window, temperatures in the MD tolerance, and a matching
-3 × 3 initial periodic cell in Å. Check `gaps` for missing conditions.
-If `protocol.md.cell_A` is supplied, the independently pinned MD evidence
-must include matching `md.cell_A`. A dimer box length cannot substitute for
-the crystal cell. Legacy protocols without crystal vectors cannot attest
-full TDE conditions.
+Use `mlip_tune.irradiation_scope(protocol, composition=..., energies_eV=..., time_step_fs=..., steps=..., temperature_K=..., cell_A=...)` to compare planned recoil conditions against a reviewed protocol, passing all search and verification energies and every initial temperature:
 
-Even full parameter coverage leaves two independent gates in
-`validate_irradiation` for MD and irradiation evidence. Confirm defect
-classification, elapsed-time and cell-size convergence, angular sampling
-and statistical uncertainty before interpreting a threshold.
+- `coverage` checks positive energies and time step against the collision grid.
+- `tde_coverage` additionally requires fixed-cell NVE, exact composition and atom counts, duration and time step inside the MD window, temperatures within tolerance, and a matching 3 × 3 initial periodic cell in Å.
+- `gaps` lists every condition that is missing or out of range.
+
+If `protocol.md.cell_A` is specified, the pinned MD evidence must carry a matching `md.cell_A`; a dimer box length cannot stand in for a crystal cell, and legacy protocols without lattice vectors cannot confirm full TDE coverage. Even when every parameter matches, `validate_irradiation` still checks the MD and irradiation evidence gates separately; check defect classification, time/size convergence, angular sampling, and statistical uncertainty before quoting a threshold.
 
 ## Import and train
 
-Start in a clean working directory. The steps below use periodic synthetic
-replay and a guided handoff for plan review.
+Start in an empty directory. The example below runs the periodic synthetic replay and pauses cleanly at plan review:
 
 ```python
 from mlip_tune import Run, check_config, make_example
@@ -125,11 +87,7 @@ print(summary["stages"])
 print(summary["development"]["metrics"])
 ```
 
-For your own structures, pass separate training, development, and independent
-EXTXYZ files. `trajectories`, `development`, and `evaluation` each accept
-a sequence of filenames. Provide open reference labels and follow the
-[sealed-evaluation instructions](prepare.md#register-independent-labels-outside-the-project)
-for independent references.
+For real data, pass separate sequences of training, development, and independent EXTXYZ files via `trajectories`, `development`, and `evaluation`, along with open labels and (for external held-out sets) the [sealed-evaluation options](prepare.md#register-independent-labels-outside-the-project):
 
 ```python
 from mlip_tune import prepare_project
@@ -146,24 +104,13 @@ project = prepare_project(
 print(project["config"])
 ```
 
-With real weights, pass `execute=True` to operations that run the model. Freeze
-the plan and collect accepted references before training. Use
-`run.validate(evaluation_root="independent-references", execute=True)` when
-the admitted real candidate is ready for independent evaluation. Sealed
-replay also requires an external `evaluation_root`.
+With real weights, pass `execute=True` to model-running calls, freeze the plan, and collect accepted labels before training. Once a candidate passes development checks, run `run.validate(evaluation_root="independent-references", execute=True)` for independent evaluation. (Sealed replay also needs `evaluation_root`.)
 
 ## Consume a trained checkpoint in ASE
 
-`run.checkpoint_path()` verifies the published checkpoint against the
-training receipt and returns its `Path`. `run.calculator()` returns a
-standard ASE `Calculator`. Both default to `admitted_only=True`. An explicit
-`admitted_only=False` allows diagnostic access to a rejected checkpoint and
-still checks integrity. For real models, the calculator defaults to the
-device frozen in the project's model settings. Override it with
-`run.calculator(device="cpu")` or an available CUDA device.
+`run.checkpoint_path()` checks the candidate against its training receipt and returns a `Path`, while `run.calculator()` returns a standard ASE `Calculator`. Both default to `admitted_only=True`; pass `admitted_only=False` to inspect a rejected checkpoint (integrity checks still run). Real calculators default to the device frozen in the project config, and you can override it with `run.calculator(device="cpu")` or an available CUDA device.
 
-Attach the calculator to an ASE structure in its supported chemical domain.
-The following continues the periodic example with a published sampled frame.
+Attach the calculator to any ASE structure inside the model's chemical domain. Continuing the periodic example above:
 
 ```python
 from ase.io import read
@@ -175,42 +122,29 @@ atoms.calc = run.calculator()
 print(checkpoint, atoms.get_potential_energy(), atoms.get_forces().shape)
 ```
 
-Replay supplies a synthetic potential for offline interface tests. A real
-calculator loads the selected weights for subsequent ASE force, relaxation,
-or molecular dynamics calls. The short replay is a software test.
+Synthetic replay returns a dummy potential for offline interface checks; a real run loads your trained weights for forces, relaxations, or MD.
 
 ## Status and errors
 
-`run.summary()` uses checked stage receipts, reporting completed stages,
-the active campaign round, development and independent metrics when available,
-warnings, and the next workflow action. The lower-level `run.status()`
-retains the detailed status format used by existing callers.
+`run.summary()` reads verified stage receipts and reports completed stages, active round, available development/independent metrics, warnings, and the next action. `run.status()` keeps the lower-level format expected by existing callers.
 
-| Exception | When to catch it |
+| Exception | When it is raised |
 | --- | --- |
 | `MLIPTuneError` | Base class for MLIPTune workflow errors |
-| `ConfigError` | Malformed configuration or invalid project inputs |
-| `StageOrderError` | Missing a prerequisite workflow stage |
-| `IntegrityError` | A frozen receipt, artifact, or digest fails verification |
-| `GateNotPassedError` | A checkpoint exists and failed admission, or a campaign has no admitted final candidate |
+| `ConfigError` | Invalid configuration or malformed project inputs |
+| `StageOrderError` | A prerequisite workflow stage has not finished yet |
+| `IntegrityError` | A receipt, artifact, or digest failed verification |
+| `GateNotPassedError` | A candidate failed admission, or a campaign ended without an admitted model |
 
-All of these classes inherit from `ValueError`. `check_config()` returns
-structured issues for project errors so callers can show them together.
+All five inherit from `ValueError`. `check_config()` instead returns structured issues so callers can display every project problem at once.
 
 ## Upgrading from 0.7
 
-The existing `mlip-tune` and `matris-workflow` commands, `Run.advance()`, and
-the local replay and training APIs work without a platform. Local native
-checkpoints can execute Python during loading. Use only models whose origin
-you trust. Export and dimer scans always need a trusted root or an external digest.
+`mlip-tune`, `matris-workflow`, `Run.advance()`, and the local replay/training APIs continue to work without a platform. Remember that native PyTorch checkpoints can execute Python code on load, so only load models from sources you trust. Export and dimer scans always require a trusted root or external digest.
 
 ### Preserve an old Run
 
-The v0.7 trainer hardlinked `train/candidate.*` to the selected epoch in
-`train/candidates/`. Ordinary archives reject links. Use the following steps
-on a stopped, operator-owned original or trusted backup. Keep its original
-directory read-only and write the review file outside it. Never use this
-procedure to authorize an upload.
+The v0.7 trainer hardlinked `train/candidate.*` to the winning epoch under `train/candidates/`, which ordinary archiving rejects. To migrate a stopped v0.7 run, keep the original read-only (or work from a backup), write the inventory outside it, and never use this flow to authorize untrusted uploads:
 
 ```python
 import json
@@ -222,10 +156,7 @@ with open("legacy-review.json", "x", encoding="utf-8") as out:
 print(inventory["candidate_links"], inventory["inventory_sha256"])
 ```
 
-Compare the links, file hashes, selected epochs and receipts with your
-original research records. A historical manifest is optional. The inventory
-identifies bytes, so confirm provenance separately. Record the reviewed
-`inventory_sha256` outside the Run. Supply that value in a second step.
+Cross-check the links, file hashes, selected epochs, and receipts against your original research notes (the inventory only identifies bytes, so confirm provenance separately). Record the reviewed `inventory_sha256` outside the Run and pass it into the second step:
 
 ```python
 import mlip_tune as mt
@@ -236,73 +167,27 @@ manifest = mt.archive_run(run, "bundle", run_id="local-recovery", checkpoint_pol
 print(manifest["stage"], manifest["round"], manifest["test_opened"])
 ```
 
-The destination must be new and outside the original. Migration rechecks
-the inventory, creates separate files with unchanged contents, and verifies
-the scientific records before publication. It omits locks and reproducible
-replay scratch. It never loads a native checkpoint or opens external evaluation
-labels. A copied earlier round may already contain two ordinary files. Both
-must match the selected epoch and receipt. At least one internal two-name
-candidate link is required. Use ordinary archiving for a fully copied Run.
-Symlinks, external links, other aliases and previously restored handoffs are
-rejected. For a transferred Run use `restore_run` with its externally recorded
-manifest digest and parent identity. Completed evaluations stay terminal.
-Keep any independent opening ledger across all copies.
+The destination must be a new directory outside the original. Migration rechecks the inventory, copies hardlinked files into separate regular files with identical bytes, skips locks and reproducible replay scratch, and validates scientific records without loading any model or opening external evaluation labels.
 
-Every multi-round archive checks that adjacent rounds preserve the main
-model settings except for the checkpoint path and digest, which follow
-the verified parent. It also checks inherited training rows, energy pairs,
-geometries and label hashes. Adaptive budgets, feedback and committee
-membership can still evolve under the existing rules.
+Key rules and edge cases:
 
-If v0.7 wrote `heldout_pending` after rejecting a candidate, the offline
-archiver checks the exact status and its training receipt. This applies to
-a single fit or the final interval of a complete fixed-length `iterative_md`
-campaign. Supply the campaign root. Every interval must explicitly set
-`adaptive = false`. The earlier intervals must be admitted and unevaluated.
-Sampling, model settings, development and independent identities, thresholds,
-inherited checkpoints and historical labels must agree across intervals.
-Any continuation decision, detached child or premature status is rejected.
+- At least one internal two-name candidate hardlink must exist (earlier copied rounds may already hold two ordinary files matching the receipt); fully copied runs can use ordinary archiving directly.
+- Symlinks, external links, other aliases, and previously restored handoffs are rejected. Use `restore_run` with its external manifest digest for transferred runs.
+- Completed evaluations remain terminal; keep one shared opening ledger across all copies.
+- Multi-round archives verify that adjacent rounds keep main model settings consistent (aside from the parent-linked checkpoint path and digest) and preserve inherited training rows, energy pairs, geometries, and label hashes.
+- For v0.7 runs ending in `heldout_pending` after a rejected candidate (single fit or final round of a fixed-length `iterative_md` campaign with `adaptive = false` on every round), the archiver checks exact status and receipt lineage and archives stage `finetune` with `stop_reason="development_gate_failed"`, `test_opened=False`, and `can_continue=False`.
+- `summary()` and `status()` need writable lock files; on read-only media, use `inspect_legacy_run` and raw JSON reports, or inspect a verified private copy.
 
-The development gates must have failed or a protected regression must
-reproduce from the frozen diagnosis, scores and thresholds. The archived stage is
-`finetune` with `stop_reason="development_gate_failed"`, `test_opened=False`
-and `can_continue=False`. The saved status remains readable. Further stages
-and managed restoration are blocked. For any unknown format keep the original
-and read its JSON reports offline without changing receipts or opening labels.
-`summary()` and `status()` require writable lock files. On read-only media
-use `inspect_legacy_run` and the original reports or review a verified private copy.
-
-Migration resolves the destination parent before checking file membership, including the macOS aliases `/var` and `/private/var`. The example requests `all` to preserve every epoch file. The default `selected_only` keeps the candidate and required committee for every round. See [checkpoint retention and capacity](run-handoffs.md#checkpoint-retention-and-capacity).
+On macOS, migration resolves the destination parent first to handle `/var` vs `/private/var` aliases. Passing `checkpoint_policy="all"` keeps every epoch file; the default `selected_only` retains only the candidate and required committee weights per round (see [checkpoint retention and capacity](run-handoffs.md#checkpoint-retention-and-capacity)).
 
 ### Restrict a worker
 
-A trusted worker can use `with mt.TrustPolicy(model_root=site,
-model_sha256=approved_sha).activate():` around its complete operation. The
-site directory must be controlled by the operator and the model read-only.
-`artifacts` maps approved absolute paths to external SHA-256 digests.
-`manifest_sha256` pins the Run manifest for restoration. An empty policy
-grants no model access. Spawned MD jobs receive only their own checkpoint.
-The [worker environment settings](run-handoffs.md#inputs-and-trust)
-remain supported and cannot be overridden by a nested policy. Use one policy
-per worker, supplied independently of user inputs. Local legacy migration is
-disabled in restricted workers.
+In automated worker processes, wrap the workflow in `with mt.TrustPolicy(model_root=site, model_sha256=approved_sha).activate():`. The site directory must be operator-controlled and model files read-only. `artifacts` maps approved absolute paths to external SHA-256 digests, `manifest_sha256` pins a Run manifest for restoration, and an empty policy grants no model access. Spawned MD jobs receive only their own checkpoint. [Service environment variables](run-handoffs.md#inputs-and-trust) remain in effect and cannot be overridden by nested policies; legacy migration is disabled inside restricted workers.
 
 ### Scientific changes
 
-- A unique MACE head is inferred from metadata. For multiple heads use the
-  exact case-sensitive name. Only local `ef` with explicit `head="Default"`
-  can open a pre-head model when the elemental energies, readouts and any
-  scale or shift are unambiguously single-output. This exception excludes
-  missing-head guesses for `efs`, managed workers, multihead replay and export.
-- MatRIS and MACE retain energy and force fitting. Stress fitting requires
-  compatible labels, a three-dimensional periodic cell and positive
-  `stress_weight`. Stress uses ASE tensile-positive `xx yy zz yz xz xy` in
-  eV/Å³. Isotropic NPT requires a stress-capable model.
-- Keep connected source groups together and evaluation labels external.
-  New independent reports include `regressions` against the baseline. A
-  regression can block admission even if the absolute gates pass. Migration
-  preserves historical reports under their original rules. It confers no new
-  DFT, MD or irradiation approval. See [handoffs](run-handoffs.md) for direct
-  fitting with complete reference records and review at each MD round.
+- A unique MACE head is inferred from metadata; multihead checkpoints require exact case-sensitive names. Only local `ef` fits with explicit `head="Default"` can open a pre-head model whose elemental energies, readouts, and scale/shift are unambiguously single-output. (This fallback does not apply to `efs`, managed workers, multihead replay, or export.)
+- Stress fitting requires compatible labels, a 3D periodic cell, and positive `stress_weight`, using tensile-positive ASE stress (`xx yy zz yz xz xy`, eV/Å³). Isotropic NPT requires a stress-capable model.
+- Keep connected source groups together and evaluation labels external. New independent reports include `regressions` against the baseline, which can block admission even when absolute gates pass. Migration preserves historical reports under their original rules without granting new DFT, MD, or irradiation approval.
 
 See [Changes in 0.8.0](development.md) for the CPU loading fix and transfer checklist.

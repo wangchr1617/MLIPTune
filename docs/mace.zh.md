@@ -1,21 +1,26 @@
 # MACE 后端
 
-微调需要可信的原生 `.model` 检查点。转换后的 LAMMPS 文件用于模拟。请把原生模型、来源、许可、摘要和输出头名称与训练记录一同保存。
+MLIPTune 直接微调原生 MACE `.model` 检查点，并可导出用于 LAMMPS 模拟的文件。建议把原生模型文件、来源、许可、SHA-256 摘要以及目标输出头名称一并归档，方便日后复现。
 
 ## 安装与选择输出头
 
+安装带 `mace` 可选依赖的 MLIPTune，并确认后端已注册：
+
 ```sh
-python -m pip install 'mlip-tune[mace]==0.8.0'
+python -m pip install 'mlip-tune[mace]'
 mlip-tune backends
 ```
 
-可选依赖要求 `mace-torch>=0.3.16,<0.4`。检查 PyTorch 构建是否支持目标设备。元数据中只有一个头时可自动识别。多头模型应按参考方法指定 `model.head`，名称区分大小写。[周期模板](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml)为 MACE-MH-1 选择 `omat_pbe`。若模型头名为 `default`，须使用该小写形式。老版本检查点参见[旧单输出模型](python-api.md#从-07-升级)。
+该可选依赖要求 `mace-torch>=0.3.16,<0.4`，请确保当前 PyTorch 版本与目标 CPU 或 CUDA 环境匹配。如果模型元数据中只有一个输出头，程序会自动识别；多头模型需要通过 `model.head` 明确指定，且名称区分大小写。例如，[周期模板](https://github.com/wangchr1617/MLIPTune/blob/main/examples/periodic/project.toml)选择了 MACE-MH-1 的 `omat_pbe` 头；如果模型的头名为 `default`，也必须写成小写。较早的无头单输出检查点见[升级说明](python-api.md#从-07-升级)。
 
-先用 `device = "cpu"`。即使权重在 CUDA 上保存，CPU 加载时也会映射内嵌的 e3nn TorchScript 模块。若已分配 GPU，在初始化前选择 `cuda` 或可见设备编号，例如 `cuda:0`，再到目标主机核实设备使用情况。原生检查点加载时可执行代码，请独立核实模型来源和摘要。
+初次检查建议先设 `device = "cpu"`。即使权重原本保存在 CUDA 上，在 CPU 加载时 MLIPTune 也会自动将内嵌的 `e3nn` TorchScript 模块映射到 CPU。需要用 GPU 训练时，在初始化前将设备设为 `cuda` 或具体编号（如 `cuda:0`），再到计算节点上确认实际占用情况。
+
+!!! warning "原生检查点安全提示"
+    PyTorch 原生 `.model` 文件在加载时可能执行其中的 Python 代码。只应加载来源明确、且已独立核对过 SHA-256 摘要的权重。
 
 ## 准备周期硅微调
 
-为训练、开发和独立评估分别提供[独立来源组](source_split.md)。本例需要 CP2K 资源、`open-labels/` 下的合格训练与开发标签，以及独立构型对应的[已核验外部清单](prepare.md#register-independent-labels-outside-the-project)。将 `MODEL` 设为原生文件路径，`HEAD` 设为目标头名。
+准备项目前，先按[来源组](source_split.md)分开训练集、开发集和独立评估集。下面示例使用 CP2K 资源目录、`open-labels/` 下已验收的训练与开发标签，以及记录独立评估构型的[外部封存清单](prepare.md#register-independent-labels-outside-the-project)。将 `MODEL` 设为原生权重路径，`HEAD` 设为目标头名：
 
 ```sh
 mlip-tune prepare --output si --trajectory train.extxyz \
@@ -28,32 +33,35 @@ mlip-tune check --config si/project.toml
 mlip-tune doctor --config si/project.toml
 ```
 
-初始化前补齐缺失输入。采用 VASP 时将 CP2K 资源参数换成 [VASP 方案与 POTCAR 设置](reference.md#vasp)。同一项目内核对电子能量定义、结构标识与元素顺序。
+初始化前请按 `check` 的提示补齐缺失输入。若改用 VASP，将 CP2K 资源参数替换为 [VASP 方案与 POTCAR 设置](reference.md#vasp)。同一项目内务必保持电子能量定义、结构标识和元素顺序一致。
 
-`ef` 任务使用能量和力。若要拟合应力，请为三维周期晶胞提供同方案的应力标签，设定正的 `--stress-weight` 并用 `--stress-gate` 指定开发集上限。检查模型设置是否为 `task = "efs"`。应力以拉伸为正，单位 eV/Å³，ASE 分量顺序为 `xx yy zz yz xz xy`。详见[损失尺度](training-engine.md#matris-stress-loss)。
+`ef` 任务只拟合能量和力。如果需要同时拟合应力，请为三维周期晶胞提供同一协议下的应力标签，设置正的 `--stress-weight`，并用 `--stress-gate` 指定开发集验收上限；生成配置中应显示 `task = "efs"`。MLIPTune 采用 ASE 的应力约定：拉伸为正，单位 eV/Å³，分量顺序为 `xx yy zz yz xz xy`（详见[损失尺度](training-engine.md#matris-stress-loss)）。
 
 ## 选择可训练层
 
-**MACE 默认 `full`，MatRIS 默认 `last_block`。** 冻结输入前请显式设置 `training.profiles`。每种方案都从同一个检查点开始。
+!!! note "两个后端的默认微调策略不同"
+    **MACE 默认使用 `full`（全参数微调），而 MatRIS 默认使用 `last_block`。** 冻结输入前请显式写明 `training.profiles`，避免在小数据集上意外放开全部参数。
 
-| MACE 方案 | 开放的训练参数 | 适合比较的情形 |
+一次指定多个配置时，每个配置都会从同一个初始检查点出发，便于公平对比：
+
+| MACE 配置 | 放开的训练参数 | 常见适用场景 |
 | --- | --- | --- |
-| `readout` | 读出层及模型已有的可训练缩放和平移参数 | 参考集较小，保留原有表征 |
-| `last_block` | 额外开放末尾的相互作用块与乘积块 | 局域力误差持续偏大 |
-| `last_two_blocks` | 再开放前一组相互作用块与乘积块 | 模型至少含两组块 |
-| `full` | 全部模型参数 | 数据覆盖更广，可检查显存和旧任务精度 |
+| `readout` | 读出层及模型自带的可训练缩放和平移参数 | 样本量较小，希望尽量保留原有表征 |
+| `last_block` | 额外放开最后一个相互作用块和乘积块 | 只调读出层后，局域力误差依然偏大 |
+| `last_two_blocks` | 再向前放开一组相互作用块和乘积块 | 数据较丰富，且模型至少包含两组块 |
+| `full` | 全部模型参数 | 数据覆盖面广，同时有足够的显存和回归测试 |
 
-若有两个兼容的头，可通过[多头回放](strategies.md)保留另一任务的样本。选择不同的 `replay_head`、正的 `replay_weight` 及能更新共享块的方案。分别比较各头误差，评估遗忘风险。只在同一头内构造能量对。
+如果检查点包含两个兼容的输出头，可以启用[多头回放](strategies.md)来兼顾原有任务。设置不同的 `replay_head`、正的 `replay_weight`，并选择能更新共享层的微调配置。训练后分别检查两个头的误差，留意是否出现遗忘；能量差构型对只能在同一头内构造。
 
 ## 审核、拟合和评估
 
-预检通过后执行 `mlip-tune init --config si/project.toml --run si-run`。有计算预算时运行 `mlip-tune run --run si-run --execute`，按[工作流步骤](workflow-guide.md#real-runs)审核。主动学习过程中先核对入选结构并收齐缺失的[参考标签](reference.md)，训练前用 `mlip-tune training-plan --run si-run` 核对更新次数。
+预检通过后运行 `mlip-tune init --config si/project.toml --run si-run`。计算资源就绪时，执行 `mlip-tune run --run si-run --execute`，并按[工作流步骤](workflow-guide.md#real-runs)审核计划。在主动学习流程中，先检查选中的构型并收齐缺失的[参考标签](reference.md)；训练前可以用 `mlip-tune training-plan --run si-run` 预览优化器更新次数，这一步不会加载模型。
 
-在 `train/report.json` 中比较开发集误差与回归上限。增加可训练层之前先看误差最大的构型。仅对通过准入的候选，经单独授权后做独立评分，避免根据该分数调参。使用 ASE 时可参照 [Python 示例](python-api.md)，为模型支持的结构设置 `atoms.calc = run.calculator(device="cpu")`。
+查看 `train/report.json` 时，除了开发集整体误差，也建议先排查误差最大的几帧，再决定是否放开更多层。只有通过开发集验收的候选模型才会进入独立评分（避免根据最终独立分数反复调参）。在 ASE 中调用模型时，只需给结构挂上 `atoms.calc = run.calculator(device="cpu")`，具体写法见 [Python 接口](python-api.md)。
 
 ## 导出与兼容性核查
 
-在 CPU 上进行转换。先参照 [Run 交接](run-handoffs.md)设置可信来源，为两种接口分别指定尚不存在的输出目录。若要导出已准入的候选，先将 `MODEL` 改为 `run.checkpoint_path()` 返回的已核验路径，并将可信摘要更新为候选摘要。
+转换过程在 CPU 上完成。先按 [Run 交接](run-handoffs.md)设置可信来源，再为每种目标接口指定一个尚不存在的输出目录。如果要导出通过验收的候选模型，把 `MODEL` 替换为 `run.checkpoint_path()` 返回的路径，并同步更新校验摘要：
 
 ```sh
 mlip-tune export-lammps --model "$MODEL" --head "$HEAD" --output libtorch-si \
@@ -62,12 +70,12 @@ mlip-tune export-lammps --model "$MODEL" --head "$HEAD" --output mliap-si \
   --interface mliap --accelerator kokkos --dtype float64
 ```
 
-LibTorch 需要支持 `pair_style mace` 的 LAMMPS 构建。ML-IAP 转换需要 cuEquivariance，运行时使用 Kokkos 交换幽灵原子。请勿设置 `MACE_FORCE_CPU` 和 `MACE_ALLOW_CPU`。将 `export_manifest.json` 与导出物放在一起，另行核实导出物摘要。
+`libtorch` 接口需要编译了 `pair_style mace` 的 LAMMPS。`mliap` 接口在转换时需要 `cuEquivariance`，运行时依赖 Kokkos 交换幽灵原子，请不要设置 `MACE_FORCE_CPU` 或 `MACE_ALLOW_CPU`。导出后请把 `export_manifest.json` 和模型文件放在一起，使用前单独核对导出文件的 SHA-256。
 
-| 已记录的组合 | 证据范围 |
+| 已测试组合 | 实测覆盖范围 |
 | --- | --- |
-| Python 3.12、PyTorch 2.10.0、MACE 0.3.17、e3nn 0.4.4 | 小型测试模型的 CPU 加载与导出回归。在该环境下 cuEquivariance 0.10.0 通过，0.14.1 未通过导出检查。 |
-| MACE-MPA-0 medium 微调势、`default`、float64、单卡 ML-IAP/Kokkos | 两份 Si64 结构的原生与 LAMMPS 单点对照及 1 eV 接口轨迹。参见[结果与适用边界](joint.md)。 |
-| MACE-MH-1 模板、LibTorch 目标及其他模型与运行时组合 | 仅凭配置或转换支持无法确认具体引擎运行结果。需在本地复核。 |
+| Python 3.12、PyTorch 2.10.0、MACE 0.3.17、e3nn 0.4.4 | 小型测试模型的 CPU 加载与导出回归。该环境下 `cuEquivariance` 0.10.0 通过，0.14.1 未通过导出检查。 |
+| MACE-MPA-0 medium 微调势、`default`、float64、单卡 ML-IAP/Kokkos | 两份 Si64 构型的原生与 LAMMPS 单点对照，以及 1 eV 接口轨迹。详见[结果与适用边界](joint.md)。 |
+| MACE-MH-1 模板、LibTorch 目标及其他模型/环境组合 | 仅说明支持配置或转换，尚未验证具体引擎运行结果，请在本地重新核对。 |
 
-在目标环境重新比较每原子能量、逐原子最大力矢量差和应力分量。开展碰撞模拟前还需单独验证短程排斥。
+更换运行环境后，建议重新比对每原子能量、最大力矢量差和应力分量；开展碰撞模拟前，务必单独检查短程排斥行为。

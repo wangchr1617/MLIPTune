@@ -1,6 +1,6 @@
 # Periodic MD sampling and selection
 
-Both `parallel_md` and `iterative_md` use fixed-cell dynamics. Velocity Verlet NVE remains the default. Select Langevin NVT when the sampling interval needs temperature control.
+Both `parallel_md` and `iterative_md` run fixed-cell molecular dynamics. Velocity Verlet NVE is the default; switch to Langevin NVT when you need temperature control during sampling:
 
 ```toml
 [sampling]
@@ -17,25 +17,25 @@ max_force_eV_A = 50.0
 max_energy_change_eV_per_atom = 10.0
 ```
 
-Set a `velocity_seed` on each MD branch. Branches started with the same seed and model reproduce their Langevin noise. Iterative MD resumes from the saved positions, momenta, and random-number generator state. Fitting a new potential changes the forces in the next interval.
+Assign a `velocity_seed` to each MD branch so branches with the same seed and model reproduce identical Langevin noise. In iterative MD, each round resumes from the saved positions, momenta, and RNG state while updating the forces with the newly fitted potential.
 
 ## Safety checks
 
-Each step checks the proposed geometry and applies the minimum-distance limit before calling the potential. Forces and potential energy must be finite. The largest atomic force must stay within `max_force_eV_A`. The energy check compares the potential energy per atom with the first configuration of the current interval under the same potential. Tune these limits to the system and conditions.
+Before every potential evaluation, MLIPTune checks the proposed geometry against `min_distance_A`. It then verifies that energies and forces are finite, that the maximum atomic force stays below `max_force_eV_A`, and that the energy per atom has not drifted too far from the start of the current interval under the same potential. Tune these limits for your material and temperature.
 
-A stopped trajectory retains the previously sampled safe frames and its last safe step after the starting configuration, including a terminal frame between sampling strides. The failing configuration stays out of the candidate pool. See `trajectories.<branch>.termination` in `sample/report.json` for the reason, attempted step, and last safe step. The restart state is absent if the starting configuration itself fails its safety checks.
+If a trajectory stops early, MLIPTune keeps all previously sampled safe frames plus the last safe step after the starting frame (even when it falls between sampling strides), while leaving the failing configuration out of the candidate pool. Check `trajectories.<branch>.termination` in `sample/report.json` for the stop reason, attempted step, and last safe step. If the starting structure itself fails these checks, no restart state is saved.
 
 ## PCA and farthest-point sampling
 
-Periodic selection summarizes each candidate using elemental fractions and a smooth histogram of neighboring distances for each unordered element pair. The descriptor includes periodic images within 6 Å and scales neighbor counts per atom. Translating or rotating the structure and cell, reordering atoms, and wrapping atoms into equivalent periodic images leave the features unchanged. The descriptor responds to structural changes that alter the radial distributions. Arrangements with identical pair distributions can share a descriptor.
+Periodic selection describes each structure using its elemental fractions and a smooth histogram of neighbor distances (within 6 Å, normalized per atom) for every unordered element pair. This descriptor is invariant to translation, global rotation, atom reordering, and periodic wrapping, though distinct arrangements with identical pair-distance distributions can share a descriptor.
 
-The workflow standardizes these features within each branch, projects them with PCA, and ranks eligible frames by farthest-point sampling. The selection report identifies the descriptor and its settings. When a committee score is configured, the force-disagreement threshold controls eligibility. The prior DFT residual feedback remains available for ranking by proximity to a development frame.
+Within each branch, MLIPTune standardizes these descriptors, projects them with PCA, and ranks eligible frames by farthest-point sampling (FPS). `select/report.json` records the descriptor settings. When a committee is active, the force-disagreement threshold decides which frames are eligible; otherwise, DFT residual feedback can also prioritize frames close to high-error development structures.
 
 ## Isotropic NPT sampling
 
-Use a stress-capable MatRIS or MACE checkpoint and an unconstrained three-dimensional periodic structure. NPT uses the potential's ASE stress to drive the isotropic Martyna–Tobias–Klein barostat. The cell shape stays fixed while its scale can change.
+With a stress-capable MatRIS or MACE checkpoint and an unconstrained 3D periodic cell, you can sample variable volumes using the isotropic Martyna–Tobias–Klein (MTK) barostat driven by ASE stress. The cell shape stays fixed while its overall scale fluctuates.
 
-Add this to a periodic project that already has a checkpoint, reference protocol, and data splits.
+Add these settings to a periodic project that already has a checkpoint, reference protocol, and splits:
 
 ```toml
 [sampling]
@@ -56,25 +56,17 @@ min_volume_ratio = 0.7
 max_volume_ratio = 1.4
 ```
 
-Set a distinct `velocity_seed` for each inventory branch. A branch can override `temperature_K`, `steps`, and `sample_every`. Use different seed structures to start at different volumes or strains. Iterative sampling uses one worker by default. Increase `workers` to run branches concurrently when you have enough memory.
+Give each inventory branch its own `velocity_seed`; individual branches can also override `temperature_K`, `steps`, and `sample_every`. To start from different volumes or strains, provide separate seed structures. Iterative sampling defaults to one worker, and you can raise `workers` to run branches in parallel when memory allows.
 
-The per-branch trajectory report records every safe step with its time, temperature, volume, and total pressure, including the kinetic contribution. The report also records the first failed step, the reason, and the last safe frame. Volume limits use the branch's original cell across rounds. The pressure limit uses the magnitude of the instantaneous pressure, independent of the pressure set point.
+Each branch report logs the time, temperature, volume, and total pressure (including kinetic terms) at every safe step, plus the first failed step and stop reason if terminated. Volume bounds always refer to the branch's initial cell across rounds, and `max_abs_pressure_GPa` caps the magnitude of the instantaneous pressure regardless of target pressure.
 
-Resume with the cell, positions, momenta, MTK thermostat and barostat variables, and the random generator state from that branch's final safe step. Keep the time step, target temperature and pressure, and thermostat and barostat damping times fixed on restart. Match the ASE version when comparing restart trajectories.
+Restarts restore the cell, positions, momenta, MTK thermostat/barostat state, and RNG state from the last safe step. Keep the time step, target temperature and pressure, and damping times unchanged on restart, and match ASE versions when comparing trajectories.
 
 ## Committee selection with a limited pool
 
-Set `top_k` or `top_fraction` under `[selection]` to rank new candidates by
-committee force disagreement before farthest-point sampling. The two
-settings are mutually exclusive. Add `min_force_std_eV_A` if you also need
-a hard floor. An explicitly chosen floor can still stop selection if every
-candidate falls below it.
+Under `[selection]`, set either `top_k` or `top_fraction` (mutually exclusive) to keep only the highest-disagreement candidates before running FPS. You can add `min_force_std_eV_A` as a hard floor, though selection will stop if every candidate falls below it.
 
-Set `ensemble_bootstrap = true` under `[training]` alongside
-`ensemble_seeds` to resample eligible training data with replacement for
-each member. For a fixed seed and training pool the counts are reproducible.
-The training and continuation receipts preserve each member's sample
-identity across rounds.
+Under `[training]`, enable `ensemble_bootstrap = true` alongside `ensemble_seeds` to resample eligible training data with replacement per committee member. Sample counts are reproducible for a fixed seed and pool, and receipts track which samples each member saw across rounds.
 
 ### Focus the periodic committee on a local environment
 
@@ -86,15 +78,6 @@ focus_elements = ["Zr"]
 focus_radius_A = 3.4
 ```
 
-Set `focus_elements` to score atoms of those elements. Add
-`focus_radius_A` to include all atoms within that distance of any target
-atom under the minimum-image convention. A candidate without the target
-elements raises an error. An iterative campaign with no fitted members yet
-starts with its ordinary PCA/FPS bootstrap.
+Use `focus_elements` to restrict committee scoring to specific species; adding `focus_radius_A` includes neighboring atoms within that minimum-image cutoff around any target atom. A candidate lacking the target elements raises an error. Before any committee members have been trained, round one falls back to ordinary PCA/FPS.
 
-The focused score controls the disagreement floor and the relative ranking
-before FPS. `select/report.json` stores the ranking score in
-`committee_scores_eV_A`, the whole-frame maximum in
-`global_committee_scores_eV_A`, the atom count in
-`committee_focus_atom_counts`, and raw rank overlap and local selected and
-unselected medians in `committee_ranking_comparison`.
+When focused scoring is active, it drives both the disagreement floor and pre-FPS ranking. In `select/report.json`, check `committee_scores_eV_A` (focused score), `global_committee_scores_eV_A` (whole-frame max), `committee_focus_atom_counts`, and `committee_ranking_comparison` (rank overlap and median scores).

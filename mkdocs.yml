@@ -3,6 +3,11 @@ site_url: https://wangchr1617.github.io/MLIPTune/
 repo_url: https://github.com/wangchr1617/MLIPTune
 repo_name: wangchr1617/MLIPTune
 
+extra:
+  alternate:
+    - {name: English, lang: en, link: "./"}
+    - {name: 简体中文, lang: zh, link: "zh/"}
+
 extra_css:
   - stylesheets/manual.css
 
@@ -31,12 +36,15 @@ theme:
         name: Light mode / 浅色模式
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: black
+      primary: indigo
       accent: indigo
       toggle:
         icon: material/brightness-4
         name: Dark mode / 深色模式
   features:
+    - navigation.path
+    - navigation.instant
+    - navigation.instant.prefetch
     - navigation.tabs
     - navigation.sections
     - navigation.indexes
@@ -44,6 +52,7 @@ theme:
     - navigation.top
     - toc.follow
     - content.code.copy
+    - content.code.annotate
     - search.suggest
     - search.highlight
     - search.share
@@ -54,23 +63,30 @@ plugins:
       jieba_dict_user: overrides/terms.txt
       separator: '[\s\-\u200b]+'
   - i18n:
+      # The header survives page swaps. overrides/main.html refreshes its links.
+      reconfigure_material: false
       docs_structure: suffix
       fallback_to_default: true
       languages:
         - locale: en
           default: true
+          theme: {language: en}
           name: English
           build: true
         - locale: zh
+          theme: {language: zh}
           name: 简体中文
           build: true
           nav_translations:
             Home: 首页
-            Examples: 示例
+            Tutorials: 教程
+            Tutorial overview: 教程总览
+            Offline active learning: 离线主动学习
+            Short-range repulsion: 短程排斥
+            MACE export and Si64: MACE 导出与 Si64 对照
             Backends: 模型后端
             Data: 数据
             MACE backend: MACE 后端
-            Example gallery: 示例集
             MACE to recoil: 从微调到反冲
             Forces from ASE: 用 ASE 检查力
             Split by source: 按来源划分数据
@@ -95,15 +111,13 @@ plugins:
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - tables
   - toc:
       permalink: true
       slugify: !!python/name:markdown.extensions.toc.slugify_unicode
   - pymdownx.highlight:
       anchor_linenums: true
-  - pymdownx.snippets:
-      base_path: docs/examples
-      check_paths: true
   - pymdownx.superfences
   - pymdownx.tabbed:
       alternate_style: true
@@ -123,7 +137,6 @@ nav:
   - Data:
     - Scientific recipes: recipes.md
     - Import data: prepare.md
-    - Split by source: source_split.md
     - CP2K and VASP: reference.md
     - Cluster jobs: cluster.md
   - Fine-tuning:
@@ -131,9 +144,13 @@ nav:
     - Sampling and selection: sampling.md
     - Strategy settings: strategies.md
     - Training options: training-engine.md
-  - Examples:
-    - Example gallery: gallery.md
+  - Tutorials:
+    - Tutorial overview: gallery.md
+    - Offline active learning: replay.md
     - Forces from ASE: force_scan.md
+    - Split by source: source_split.md
+    - Short-range repulsion: si2.md
+    - MACE export and Si64: export_check.md
     - MACE to recoil: joint.md
   - Reference:
     - Project TOML: project-config.md
@@ -152,3 +169,6 @@ not_in_nav: |
   /npt-v050.zh.md
   /sampling-v040.zh.md
   /stress-v050.zh.md
+
+hooks:
+  - tools/notebooks.py

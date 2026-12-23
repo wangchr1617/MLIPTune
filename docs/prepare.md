@@ -1,6 +1,6 @@
 # Import a periodic project
 
-Use one or more EXTXYZ files for the training pool. Use separate files for development and independent evaluation. The importer never creates a random split of a trajectory. If you only have a training trajectory, the command saves a project scaffold and lists the missing inputs.
+Supply one or more EXTXYZ files for your training pool, and keep separate files for development and independent evaluation. The importer never splits a single trajectory at random. If you pass only training trajectories, it saves a project scaffold and lists the missing inputs you still need to provide.
 
 ```sh
 mlip-tune prepare --output silicon-project \
@@ -11,16 +11,20 @@ mlip-tune init --config silicon-project/project.toml --run silicon-run
 mlip-tune run --run silicon-run --text
 ```
 
-Without a checkpoint the project uses synthetic replay, which is useful for checking the CLI. For a real MatRIS project, add `--weights starting.pth.tar --cp2k-assets /path/to/cp2k-assets --reference-labels /path/to/accepted-labels`. For [MACE](mace.md), use `--weights starting.model --backend mace` with the same reference options. Supply `--head HEAD` for multihead checkpoints. The asset directory must contain `BASIS_MOLOPT`, `GTH_POTENTIALS`, and `dftd3.dat`. Choose a force gate in eV/Å and an energy-pair gate in eV with `--force-gate` and `--pair-gate`.
+Without a checkpoint, the generated project uses synthetic replay so you can exercise the CLI immediately. For a real MatRIS run, add `--weights starting.pth.tar --cp2k-assets /path/to/cp2k-assets --reference-labels /path/to/accepted-labels`. For [MACE](mace.md), pass `--weights starting.model --backend mace` with the same reference flags, plus `--head HEAD` if the checkpoint has multiple heads. The CP2K asset directory must contain `BASIS_MOLOPT`, `GTH_POTENTIALS`, and `dftd3.dat`. Set development thresholds with `--force-gate` (eV/Å) and `--pair-gate` (eV).
 
-- The importer matches accepted MLIPTune JSON labels by geometry and verifies their atom order, units, reference protocol, and asset hashes. Partially labeled training pools reuse existing labels. A fully labeled pool skips reference jobs.
-- A real project needs verified MLIPTune JSON records for existing labels. Embedded energy and forces cannot establish the original DFT protocol. Use clean geometries to request new DFT calculations. Synthetic replay can use embedded EXTXYZ data.
-- Existing integer `atom_id` values are preserved. If they are absent, the importer assigns IDs by row order. Keep that order fixed across frames. Supply explicit IDs when atom rows can be reordered.
-- The project contains single-frame EXTXYZ files, `inventory.json`, `project.toml`, and a source and artifact hash manifest in `import.json`. Independent labels live in `holdout/` and are never copied into frozen training inputs. For a real run, give the evaluator the prepared project directory as `validate --evaluation-root silicon-project`.
+Keep these rules in mind when preparing files:
 
-For periodic VASP labels, use `--oracle vasp --vasp-potcar /path/to/POTCAR` instead of `--cp2k-assets` and provide `--reference-protocol` with the [VASP settings](reference.md#vasp). The importer records the external potential path and checksum. A project uses a single reference protocol. Prepare separate projects for different protocols.
+- **Reuse verified labels:** The importer matches accepted MLIPTune JSON labels by geometry, checking atom order, units, reference protocol, and asset hashes. Partially labeled pools reuse what matches, and fully labeled pools skip DFT jobs altogether.
+- **Keep protocols traceable:** Real projects require accepted MLIPTune JSON records for reused labels, because bare energy and force values embedded in an EXTXYZ file cannot prove the original DFT protocol. Supply clean geometries to request new DFT labels; only synthetic replay reads embedded EXTXYZ labels.
+- **Preserve atom IDs:** Existing integer `atom_id` values are kept as is. When they are missing, the importer assigns IDs by row order, so keep atom ordering fixed across frames or add explicit IDs if rows can move.
+- **Output layout:** The generated directory holds single-frame EXTXYZ files, `inventory.json`, `project.toml`, and `import.json` (recording source and output hashes). Independent labels live in `holdout/` and are never copied into frozen training inputs; for real evaluation, point `validate --evaluation-root` at the prepared project directory.
+
+To label with VASP instead of CP2K, replace `--cp2k-assets` with `--oracle vasp --vasp-potcar /path/to/POTCAR` and pass your [VASP settings](reference.md#vasp) through `--reference-protocol`. Each project uses a single reference protocol, so prepare separate projects if you mix DFT setups.
 
 ## Register independent labels outside the project
+
+To keep held-out reference files strictly outside the project directory, pass `--sealed-evaluation`:
 
 ```sh
 mlip-tune prepare --output silicon-project \
@@ -29,24 +33,8 @@ mlip-tune prepare --output silicon-project \
   --reference-labels /data/references --sealed-evaluation
 ```
 
-The importer checks the external independent label records and stores each
-relative filename and original SHA-256 in the inventory. The generated project
-contains independent geometries and label digests. The independent label files
-stay in the reference directory. For a single label JSON input, the evaluation
-root is its parent directory. After development acceptance, pass the external
-directory to `mlip-tune validate --run silicon-run --evaluation-root /data/references`
-and add `--execute` for a real backend. Run `check --config silicon-project/project.toml`
-before freezing inputs. It verifies the capture of independent geometries and
-metadata while leaving the external labels unread.
+Here the importer checks the external independent label files and writes only their relative filenames and SHA-256 digests into the inventory. The label files stay in `/data/references`, while the generated project holds only the geometries and digests. (For a single JSON label file, its parent directory serves as the evaluation root.) After a candidate passes development checks, score it with `mlip-tune validate --run silicon-run --evaluation-root /data/references`, adding `--execute` for a real backend. Running `check --config silicon-project/project.toml` beforehand confirms the metadata is complete without reading the external labels.
 
-If the independent labels have already been validated and sealed, pass
-`--sealed-evaluation --evaluation-manifest seal.json`. The manifest is a JSON
-list with `geometry_id`, `label` and `label_sha256` in each entry. The label path
-is relative to the evaluation root. Only the manifest and geometries are read
-during this import. The evaluator checks the label digest and contents when
-scoring. Supply open references for the training and development sets
-separately through `--reference-labels`. For service-side sealed evaluation supply the manifest. See the [single-fit and iterative examples](run-handoffs.md).
+When independent labels are already validated and sealed beforehand, add `--sealed-evaluation --evaluation-manifest seal.json`. The manifest is a JSON list whose entries contain `geometry_id`, `label` (path relative to the evaluation root), and `label_sha256`. During import only the geometries and manifest are read; the evaluator checks the label contents and digests at scoring time. Supply training and development labels separately via `--reference-labels`. Service-side sealed evaluation requires a manifest; see the [single-fit and iterative examples](run-handoffs.md).
 
-In Python, `prepare_project()` accepts the same inputs using keyword
-arguments, including `sealed_evaluation=True` and `evaluation_manifest`.
-See the [public Python API](python-api.md).
+In Python, `prepare_project()` takes the same options as keyword arguments, including `sealed_evaluation=True` and `evaluation_manifest`. See the [Python API guide](python-api.md) for details.
