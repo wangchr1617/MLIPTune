@@ -1,8 +1,11 @@
 """Check the bilingual site and execute the downloadable examples offline."""
 import ast
+import base64
+import copy
 import os
 from pathlib import Path
 import re
+import struct
 import nbformat
 import subprocess
 import sys
@@ -10,7 +13,13 @@ from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
+from nbclient import NotebookClient
 import yaml
+
+
+def png_size(raw: bytes) -> tuple[int, int]:
+    assert raw[:8] == b"\x89PNG\r\n\x1a\n", "invalid PNG header"
+    return struct.unpack(">II", raw[16:24])
 
 
 docs = Path("docs")
@@ -92,18 +101,40 @@ for source in books:
     original = nbformat.read(source, as_version=4)
     code = [c.source for c in original.cells if c.cell_type == "code"]
     assert code and all(not c.get("outputs") for c in original.cells), slug
+    install = original.metadata["tutorial"]["install"]
     sections = []
     rendered = []
+    built_sizes = None
+    en_notebook_path = None
     for lang, prefix in [("en", ""), ("zh", "zh/")]:
         page = site / prefix / slug / "index.html"
         article = BeautifulSoup(page.read_text(), "html.parser").article
         assert article.h1 and not private.search(article.get_text()), page
         sections.append([h["id"] for h in article.select("h2")])
         assert sections[-1], page
+        first_h2 = article.select_one("h2")
+        intro_codes = [c.get_text().strip() for c in first_h2.find_all_previous("code")
+                       if c.find_parent("article") is article]
+        assert install in intro_codes, (page, install, intro_codes)
         overview = BeautifulSoup((site / prefix / "gallery/index.html").read_text(), "html.parser")
         anchors = {a["href"].split("#", 1)[1] for a in overview.select("article a[href]")
                    if a["href"].startswith(f"../{slug}/#")}
         assert anchors == set(sections[-1]), (page, anchors, sections[-1])
+        outputs = [node.get_text() for node in article.select("pre.nb-output")]
+        plot_nodes = article.select("img.plot")
+        figures = [Path(node["src"]).name for node in plot_nodes]
+        assert outputs and figures, page
+        sizes = []
+        for node in plot_nodes:
+            img_path = (page.parent / node["src"]).resolve()
+            size = png_size(img_path.read_bytes())
+            assert size[0] >= 900, (img_path, size)
+            sizes.append(size)
+        if lang == "en":
+            built_sizes = sizes
+        else:
+            assert sizes == built_sizes, (slug, sizes, built_sizes)
+        expected_stdout = "\n".join(o.strip() for o in outputs if o.strip())
         buttons = article.select("a[download]")
         assert len(buttons) == 2, page
         for button in buttons:
@@ -120,18 +151,43 @@ for source in books:
                 assert [c.source for c in inputs] == code
                 assert all(c.execution_count and not any(o.output_type == "error" for o in c.outputs)
                            for c in inputs), local
+                if lang == "en":
+                    en_notebook_path = local
             else:
                 program = local.read_text()
                 assert all(block.rstrip() in program for block in code)
                 with TemporaryDirectory() as tmp:
-                    subprocess.run([sys.executable, local], cwd=tmp, check=True,
-                                   env=dict(os.environ, MPLBACKEND="Agg", CUDA_VISIBLE_DEVICES=""),
-                                   timeout=120)
+                    proc = subprocess.run([sys.executable, local], cwd=tmp, check=True,
+                                          capture_output=True, text=True,
+                                          env=dict(os.environ, MPLBACKEND="Agg", CUDA_VISIBLE_DEVICES=""),
+                                          timeout=120)
+                    assert proc.stdout.strip() == expected_stdout, (local, proc.stdout, expected_stdout)
+                    expected_pngs = [f"{slug}.png" if i == 0 else f"{slug}-{i + 1}.png"
+                                     for i in range(len(figures))]
+                    for name in expected_pngs:
+                        saved = Path(tmp) / name
+                        assert saved.is_file(), (local, name, list(Path(tmp).iterdir()))
+                        size = png_size(saved.read_bytes())
+                        assert size[0] >= 900, (local, name, size)
         assert {Path(a["href"]).suffix for a in buttons} == {".ipynb", ".py"}
         assert len(article.select(".nb-input")) == len(code)
-        outputs = [node.get_text() for node in article.select("pre.nb-output")]
-        figures = [Path(node["src"]).name for node in article.select("img.plot")]
-        assert outputs and figures, page
         rendered.append((outputs, figures))
+    # Re-execute a cleared copy with default NotebookClient settings (no retina flag).
+    recheck = copy.deepcopy(nbformat.read(en_notebook_path, as_version=4))
+    for cell in recheck.cells:
+        if cell.cell_type == "code":
+            cell.outputs = []
+            cell.execution_count = None
+    with TemporaryDirectory() as tmp:
+        env = dict(os.environ, MPLBACKEND="module://matplotlib_inline.backend_inline",
+                   OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", CUDA_VISIBLE_DEVICES="")
+        NotebookClient(recheck, kernel_name="python3", timeout=120, record_timing=False,
+                       allow_errors=False).execute(cwd=tmp, env=env)
+    recheck_sizes = [
+        png_size(base64.b64decode(out["data"]["image/png"]))
+        for cell in recheck.cells if cell.cell_type == "code"
+        for out in cell.outputs if "image/png" in out.get("data", {})
+    ]
+    assert recheck_sizes == built_sizes, (slug, recheck_sizes, built_sizes)
     assert sections[0] == sections[1] and rendered[0] == rendered[1], slug
-    print(f"{slug}: {len(code)} cells, both languages and downloads verified")
+    print(f"{slug}: {len(code)} cells, both languages, PNG saves, and default-Jupyter DPI verified")

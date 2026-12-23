@@ -13,24 +13,83 @@ from mkdocs.plugins import event_priority
 from nbclient import NotebookClient
 
 
+def _script_header(slug, install, lang):
+    if lang == "zh":
+        note = (
+            f"# 运行前安装依赖：\n"
+            f"#   {install}\n"
+            f"# 运行后会在当前目录自动保存 {slug}.png（多图时依次编号），\n"
+            f"# 若环境支持图形界面，仍会弹出交互式图窗。"
+        )
+    else:
+        note = (
+            f"# Install dependencies before running:\n"
+            f"#   {install}\n"
+            f"# Running this script saves {slug}.png (and numbered files for extra figures)\n"
+            f"# in the current directory while still opening interactive plot windows."
+        )
+    return "\n".join([
+        note,
+        "import sys as _sys",
+        "import matplotlib.pyplot as _plt",
+        "",
+        "_orig_show = _plt.show",
+        "_saved_figure_ids = set()",
+        "_saved_figure_count = 0",
+        "",
+        "",
+        "def _save_and_show(*args, **kwargs):",
+        "    global _saved_figure_count",
+        "    for _num in _plt.get_fignums():",
+        "        _fig = _plt.figure(_num)",
+        "        if id(_fig) in _saved_figure_ids:",
+        "            continue",
+        "        _saved_figure_ids.add(id(_fig))",
+        "        _saved_figure_count += 1",
+        f'        _stem = "{slug}" if _saved_figure_count == 1 else f"{slug}-{{_saved_figure_count}}"',
+        '        _fig.savefig(f"{_stem}.png", dpi=max(int(round(_fig.dpi)), 200), bbox_inches="tight")',
+        '        print(f"Saved {_stem}.png", file=_sys.stderr)',
+        "    return _orig_show(*args, **kwargs)",
+        "",
+        "",
+        "_plt.show = _save_and_show",
+    ])
+
+
 def render(book, slug, root, lang):
     cells = [c for c in book.cells if c.metadata.get("lang", lang) == lang]
     title = cells[0].source.splitlines()[0]
     assert title.startswith("# "), slug
+    tutorial = book.metadata.get("tutorial", {})
+    install = tutorial.get("install", "").strip()
+    assert install, f"missing metadata.tutorial.install in {slug}"
+    install_note = tutorial.get(f"note_{lang}", "").strip()
+    install_block = f"```sh\n{install}\n```"
     label = "下载" if lang == "zh" else "Download"
+    intro_body = cells[0].source[len(title):].strip()
     parts = [title, " ".join(
         f"[{label} .{ext}](notebooks/{lang}/{slug}.{ext})" + "{ .md-button download }"
-        for ext in ["ipynb", "py"]), cells[0].source[len(title):].strip()]
+        for ext in ["ipynb", "py"])]
+    if install_note:
+        parts.append(install_note)
+    parts.append(install_block)
+    if intro_body:
+        parts.append(intro_body)
     output = root / "notebooks" / lang
     output.mkdir(exist_ok=True)
     localized = nbformat.v4.new_notebook(cells=copy.deepcopy(cells))
     localized.metadata.kernelspec = dict(name="python3", language="python", display_name="Python 3")
     script = []
     figures = 0
-    for cell in localized.cells:
+    for idx, cell in enumerate(localized.cells):
         if cell.cell_type == "markdown":
             cell.source = re.sub(r" \{#[\w-]+\}$", "", cell.source, flags=re.M)
+            if idx == 0:
+                addition = f"\n\n{install_note}\n\n{install_block}" if install_note else f"\n\n{install_block}"
+                cell.source = cell.source.rstrip() + addition
             script.append("\n".join("# " + line for line in cell.source.splitlines()))
+            if idx == 0:
+                script.append(_script_header(slug, install, lang))
         else:
             script.append(cell.source.rstrip())
             cell.metadata.pop("execution", None)
@@ -83,7 +142,6 @@ def on_config(config):
             env = dict(os.environ, MPLBACKEND="module://matplotlib_inline.backend_inline",
                        OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", CUDA_VISIBLE_DEVICES="")
             NotebookClient(book, kernel_name="python3", timeout=120, record_timing=False,
-                           extra_arguments=["--InlineBackend.figure_formats=retina"],
                            allow_errors=False).execute(cwd=cwd, env=env)
         for lang in ("en", "zh"):
             render(book, source.stem, root, lang)

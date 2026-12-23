@@ -6,7 +6,12 @@
     <nav class="manual-path" aria-label="{{ '当前位置' if config.theme.language == 'zh' else 'Breadcrumb' }}">
       <a href="{{ nav.homepage.url | url }}">{{ config.site_name }}</a>
       <span aria-hidden="true">/</span>
-      <span>{{ page.parent.title }}</span>
+      {% set first = page.parent.children[0] if page.parent.children else none %}
+      {% if first and first.is_page and first != page %}
+        <a href="{{ first.url | url }}">{{ page.parent.title }}</a>
+      {% else %}
+        <span>{{ page.parent.title }}</span>
+      {% endif %}
       <span aria-hidden="true">/</span>
       <span aria-current="page">{{ page.title }}</span>
     </nav>
