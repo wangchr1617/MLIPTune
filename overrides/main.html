@@ -1,5 +1,27 @@
 {% extends "base.html" %}
 
+{# Build the header and the replaceable article from the same site-root paths.
+   A 404 has no alternate page, so offer both home pages. #}
+{% set root = config.extra.alternate[0].link %}
+{% set languages = [] %}
+{% for alt in config.extra.alternate %}
+  {% set path = root ~ page.file.alternates[alt.lang].url if page and page != nav.homepage else alt.link %}
+  {% set _ = languages.append(dict(alt, link=path)) %}
+{% endfor %}
+{% macro locale_paths() %}
+  {% for alt in languages %}
+    <span hidden data-locale="{{ alt.lang }}" data-page="{{ alt.link }}"></span>
+  {% endfor %}
+{% endmacro %}
+
+{% block header %}
+  {# Scope the per-page links to Material's header without mutating MkDocs config. #}
+  {% with config = dict(config, extra=dict(config.extra, alternate=languages)) %}
+    {% include "partials/header.html" %}
+  {% endwith %}
+  {% if not page %}{{ locale_paths() }}{% endif %}
+{% endblock %}
+
 {% block content %}
   {# Material 9.6.21's community template has no path partial. #}
   {% if page and page.parent %}
@@ -16,10 +38,7 @@
       <span aria-current="page">{{ page.title }}</span>
     </nav>
   {% endif %}
-  {# Instant navigation replaces the article but retains the header. #}
-  {% for alt in config.extra.alternate %}
-    <span hidden data-locale="{{ alt.lang }}" data-page="{{ page.file.alternates[alt.lang].url | url }}"></span>
-  {% endfor %}
+  {{ locale_paths() }}
   {{ super() }}
 {% endblock %}
 
@@ -45,13 +64,26 @@
       document.addEventListener("pointerover", prefetch)
       document.addEventListener("focusin", prefetch)
 
+      // Material changes history before it swaps the article. Update the retained
+      // header immediately, including on back/forward, even on a slow connection.
+      {% if page %}
+      const root = {{ root | tojson }}
+      location$.subscribe(({ pathname }) => {
+        if (!pathname.startsWith(root)) return
+        const route = pathname.slice(root.length).replace(/^zh\//, "")
+        for (const link of document.querySelectorAll(".md-select__link[hreflang]")) {
+          link.href = root + (link.hreflang === "zh" ? "zh/" : "") + route
+        }
+      })
+      {% endif %}
+
       let ready
       let style
       document$.subscribe(() => {
-        for (const item of document.querySelectorAll("article [data-locale]")) {
+        for (const item of document.querySelectorAll("[data-locale][data-page]")) {
           const link = document.querySelector(`.md-select__link[hreflang="${item.dataset.locale}"]`)
           if (link) {
-            link.href = item.dataset.page
+            link.href = new URL(item.dataset.page, location.href).pathname
             link.target = "_self"
           }
         }

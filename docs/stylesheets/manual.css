@@ -84,19 +84,20 @@
   }
 }
 
-/* Standalone tabs have no sibling links. Show the full outline on these pages. */
+/* Standalone tabs: keep Material's expandable groups instead of opening
+   every section. Inside a section, keep the active tab's normal outline. */
 @media (min-width: 76.25em) {
   .md-nav--lifted > .md-nav__list:not(:has(> .md-nav__item--active.md-nav__item--nested)) > .md-nav__item {
     display: block;
   }
 
   .md-nav--lifted > .md-nav__list > .md-nav__item--nested:not(.md-nav__item--active) > label {
-    margin-top: 1.1rem;
-    font-weight: 700;
-    pointer-events: none;
+    margin-top: .8rem;
+    color: var(--md-default-fg-color);
+    font-weight: 500;
   }
 
-  .md-nav--lifted > .md-nav__list > .md-nav__item--nested > label .md-nav__icon {
+  .md-nav--lifted > .md-nav__list > .md-nav__item--nested > .md-nav__toggle:not(:checked) ~ .md-nav {
     display: none;
   }
 }

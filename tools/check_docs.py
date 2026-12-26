@@ -71,12 +71,29 @@ for source in subprocess.check_output(["git", "ls-files", "-co", "--exclude-stan
         if path.suffix == ".py":
             ast.parse(path.read_text(), filename=source)
 
+
+def check_languages(page, soup):
+    # A missing route can be served at any depth. Its only safe targets are the homes.
+    route = page.relative_to(site).as_posix()
+    slug = "" if route == "404.html" else route.removeprefix("zh/").removesuffix("index.html")
+    root = urlsplit(base).path
+    expected = {"en": root + slug, "zh": root + "zh/" + slug}
+    for selector, lang, path in (
+        (".md-select__link[hreflang]", "hreflang", "href"),
+        ("[data-locale]", "data-locale", "data-page"),
+    ):
+        nodes = soup.select(selector)
+        actual = {node[lang]: node.get(path) for node in nodes}
+        assert len(nodes) == 2 and actual == expected, (page, selector, actual, expected)
+
+
 ids = {}
 links = []
 for page in site.rglob("*.html"):
+    soup = BeautifulSoup(page.read_text(), "html.parser")
+    check_languages(page, soup)
     if page.name == "404.html":
         continue
-    soup = BeautifulSoup(page.read_text(), "html.parser")
     ids[page] = {tag["id"] for tag in soup.select("[id]")}
     for tag in soup.select("a[href], img[src]"):
         links.append((page, tag.get("href", tag.get("src"))))

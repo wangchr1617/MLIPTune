@@ -5,8 +5,8 @@ repo_name: wangchr1617/MLIPTune
 
 extra:
   alternate:
-    - {name: English, lang: en, link: "./"}
-    - {name: 简体中文, lang: zh, link: "zh/"}
+    - {name: English, lang: en, link: "/MLIPTune/"}
+    - {name: 简体中文, lang: zh, link: "/MLIPTune/zh/"}
 
 extra_css:
   - stylesheets/manual.css
@@ -90,11 +90,9 @@ plugins:
             MACE to recoil: 从微调到反冲
             Forces from ASE: 用 ASE 检查力
             Split by source: 按来源划分数据
-            Getting started: 快速入门
             Workflow guide: 工作流指南
             MatRIS backend: MatRIS 后端
             Scientific recipes: 体系与计算方案
-            Data and references: 数据与参考计算
             Import data: 导入数据
             Sampling and selection: 采样与筛选
             CP2K and VASP: CP2K 与 VASP
