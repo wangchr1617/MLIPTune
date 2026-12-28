@@ -169,7 +169,8 @@ def options(mode, settings, *, gates=None):
     profiles = settings.get("profiles", [backend.default_profile])
     require(isinstance(profiles, list) and profiles
             and all(isinstance(profile, str) and profile in backend.profiles for profile in profiles)
-            and len(set(profiles)) == len(profiles), "Invalid or repeated training profile")
+            and len(set(profiles)) == len(profiles), f"Invalid or repeated training profile {profiles!r} for {mode}. "
+            f"Choose from: {', '.join(backend.profiles)}")
     seed = settings.get("seed", 867294)
     epochs = settings.get("epochs", 1)
     lr = float(settings.get("lr", 5e-6))

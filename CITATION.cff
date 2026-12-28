@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Wang
     given-names: Changrui
-version: "0.8.0"
+version: "0.9.0"
 license: MIT
 repository-code: "https://github.com/wangchr1617/MLIPTune"
 url: "https://wangchr1617.github.io/MLIPTune/"

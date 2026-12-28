@@ -106,7 +106,7 @@ def _sampling_options(sampling, velocity_seed, budget, backend):
 
 
 def import_project(output, trajectories, *, development=(), evaluation=(), labels=None,
-                   weights=None, backend=None, head=None, cp2k_assets=None, reference_protocol=None,
+                   weights=None, backend=None, head=None, modal=None, cp2k_assets=None, reference_protocol=None,
                    oracle="cp2k", vasp_potcar=None, valence=None, budget=8, force_gate=.15, pair_gate=.15,
                    sealed_evaluation=False, evaluation_manifest=None, device="cpu", profiles=None,
                    epochs=None, batch_size=None, energy_weight=None, stress_weight=None, stress_gate=None,
@@ -149,6 +149,11 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
         require(seeds and velocity_seed is not None, "Relative committee selection requires iterative_md and seeds")
         acquisition.settings({"training": train, "sampling": sampling, "model": {"device": device},
                               "selection": {"top_fraction": committee_top_fraction}}, backend)
+    require(backend != "sevennet" or head is None, "MACE heads do not apply to SevenNet")
+    if modal is not None:
+        from .backends import validate_modal
+        require(real, "A modal requires a native checkpoint")
+        validate_modal(backend, modal)
     require(head is None or isinstance(head, str) and head.strip(), "Invalid checkpoint head")
     reference_oracle = get_oracle({"oracle": oracle})
     require(vasp_potcar is None or oracle == "vasp", "--vasp-potcar requires --oracle vasp")
@@ -343,6 +348,8 @@ def import_project(output, trajectories, *, development=(), evaluation=(), label
                 model["task"] = "efs"
             if head:
                 model["head"] = head
+            if modal is not None:
+                model["modal"] = modal
         fields, tables = reference_oracle.export_import_settings(settings, spec, imported_assets, stage, real)
         header = (f'schema_version = 1\nrecipe = "periodic"\nmode = "{("real" if real else "replay")}"\n'
                   f'inventory = "inventory.json"\nlabel_budget = {budget}\n')

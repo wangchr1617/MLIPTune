@@ -1,8 +1,8 @@
 # MLIPTune
 
-当参考 DFT 计算预算有限时，如何挑出最值得标注的构型来微调预训练原子间势？MLIPTune 负责筛选结构、校验 CP2K 或 VASP 标签、训练 **MACE** 或 **MatRIS**，再在独立数据上评估选出的检查点。
+当参考 DFT 计算预算有限时，如何挑出最值得标注的构型来微调预训练原子间势？MLIPTune 负责筛选结构、校验 CP2K 或 VASP 标签、训练 **MACE**、**SevenNet** 或 **MatRIS**，再在独立数据上评估选出的检查点。
 
-[MACE](mace.md)  [MatRIS](matris.md)  [教程](gallery.md)  [Python 接口](python-api.md)
+[MACE](mace.md)  [SevenNet](sevennet.md)  [MatRIS](matris.md)  [教程](gallery.md)  [Python 接口](python-api.md)
 { .paths }
 
 ## 移动一个原子，核对能量与力
@@ -14,7 +14,7 @@
 
 ## 安装
 
-核心包需要 Python 3.11 或更高版本。本手册对应的接口自 0.8.0 起提供。
+核心包需要 Python 3.11 或更高版本。本手册对应 0.9.0。
 
 ```sh
 python -m pip install mlip-tune
@@ -49,9 +49,11 @@ mlip-tune summary --run run --text
 1. 选择[计算方案](recipes.md)，[导入轨迹](prepare.md)，并检查[项目 TOML 配置](project-config.md)。
 2. 按[工作流指南](workflow-guide.md)审核计划，选择[采样方法](sampling.md)和[微调策略](strategies.md)。
 3. 确定 [CP2K 或 VASP 参考计算设置](reference.md)，把生成好的任务包送到[集群](cluster.md)计算。
-4. 安装 [MACE](mace.md) 或 [MatRIS](matris.md)，调整[损失与显存选项](training-engine.md)，再通过 [Python 接口](python-api.md)将训练好的检查点接入 ASE。
+4. 安装 [MACE](mace.md)、[SevenNet](sevennet.md) 或 [MatRIS](matris.md)，调整[损失与显存选项](training-engine.md)，再通过 [Python 接口](python-api.md)将训练好的检查点接入 ASE。
 5. 如果打算把 MACE 势用于碰撞或反冲模拟，先看[短程排斥检查与 LAMMPS 交接教程](joint.md)。
 
-## 0.8.0 版本说明
+## 版本说明
+
+0.9.0 新增 [SevenNet 微调与导出](sevennet.md)。
 
 0.8.0 新增了 MACE 应力拟合、按来源整组划分、跨环境 Run 交接和 LAMMPS 导出。详见[版本说明](development.md)和 [Run 交接指南](run-handoffs.md)。若旧版 0.7 运行目录中的检查点包含硬链接，请先阅读[离线迁移指南](python-api.md#从-07-升级)。

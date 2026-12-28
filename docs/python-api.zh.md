@@ -20,6 +20,9 @@
 | `inspect_legacy_run(source)`、`migrate_legacy_run(source, destination, *, trusted_inventory_sha256)` | 检查离线 v0.7 Run，把硬链接候选复制为独立普通文件 |
 | `TrustPolicy(...).activate()` | 在计算进程中限制模型加载和 Run 校验范围 |
 | `export_lammps(model, output, **options)` | 将可信 MACE 检查点转换为目标 LAMMPS 运行时格式 |
+| `export_model(model, output, *, backend, **options)` | 按所选接口导出可信模型并返回文件清单 |
+| `check_mlmd(config, *, qualification=None)` | 预检[分子动力学输入](mlmd.md)并核对模型文件摘要，无需加载权重 |
+| `run_mlmd(config, output, **options)` | 按温度和随机种子运行或续算分子动力学模拟 |
 | `scan_dimers(model, **options)`、`validate_irradiation(export_manifest, **options)` | 扫描双原子排斥曲线，核验 MD 与碰撞证据 |
 | `quarantine_feedback(bundle, output, **options)` | 检查反冲候选构型并生成独立的人工复核索引 |
 | `irradiation_scope(protocol, **conditions)` | 列出反冲参数超出已核查协议范围的部分 |

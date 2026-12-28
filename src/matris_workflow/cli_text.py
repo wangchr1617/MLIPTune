@@ -90,6 +90,12 @@ def _next_step(args: Namespace, result: dict) -> str | None:
     root = getattr(args, "run", None)
     if command in ("prepare", "example", "check", "doctor"):
         config = getattr(args, "config", None) or result.get("config")
+        if config and Path(config).suffix.lower() == ".json":
+            if command == "check" and result.get("passed"):
+                proof = getattr(args, "qualification", None)
+                return shell("mlip-tune", "mlmd", "--config", config, "--output", "dynamics",
+                             *(["--qualification", proof] if proof else []))
+            return None
         if command in ("prepare", "example", "doctor") or not result.get("passed"):
             return shell("mlip-tune", "check", "--config", config)
         return shell("mlip-tune", "init", "--config", config, "--run", "run")
@@ -167,12 +173,22 @@ def render(args: Namespace, result: dict) -> str:
         "summary": "Run summary", "run": "Workflow progress", "prepare": "Prepared project",
         "example": "Example project", "init": "Frozen run", "diagnose": "Starting model diagnostics",
         "select": "Reference frame selection", "training-plan": "Training plan", "train": "Training result",
-        "validate": "Independent evaluation", "backends": "Model backends",
+        "validate": "Independent evaluation", "backends": "Model backends", "mlmd": "Molecular dynamics",
     }.get(command, f"{command.title()} {action}".rstrip())
     good = result.get("admitted", result.get("passed", result.get("ready", not result.get("pending"))))
+    good = good and result.get("status") not in ("stopped", "paused")
     lines = [f"{'[x]' if good else '[ ]'} {title}"]
     if command in ("status", "summary", "run"):
         _run_report(lines, result)
+    elif command == "mlmd":
+        _add_fields(lines, result, {"backend": "Backend", "model_sha256": "Model SHA-256",
+                                   "status": "Status", "completed_steps": "Steps", "outlier_count": "Outliers"})
+        if stop := result.get("termination"):
+            lines.append(f"  Stop reason: {stop['reason']}")
+        for record in result.get("temperatures", []):
+            lines.append(f"  {record['temperature_K']:g} K   {record['status']}")
+            if "D_m2_s" in record:
+                lines.append(f"  D = {record['D_m2_s']:.4g} ± {record['uncertainty_m2_s']:.2g} m²/s")
     elif command == "quarantine-feedback":
         _add_fields(lines, result, {"status": "Disposition", "candidates": "Unique candidates",
                                     "duplicates": "Duplicate sites", "exclusions_checked": "Exclusions",

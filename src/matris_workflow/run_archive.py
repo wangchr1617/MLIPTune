@@ -68,7 +68,7 @@ def _files(root, *, scan=True):
         checked(parts[0] in (*STAGES, "inputs", "labels", "collection.json"), "Undeclared Run file")
         key = "run/" + relative.as_posix()
         _path(key)
-        if scan and path.suffix not in (".model", ".tar"):
+        if scan and path.suffix not in (".model", ".tar", ".pth"):
             with open_regular(path) as handle:
                 tail = b""
                 while block := handle.read(1024 * 1024):
@@ -432,7 +432,7 @@ class _HashedStream:
 def _transfer(source, destination, size, path):
     """Hash and scan each source exactly once, including omitted checkpoint bytes."""
     checksum = hashlib.sha256()
-    scan = path.suffix not in (".model", ".tar")
+    scan = path.suffix not in (".model", ".tar", ".pth")
     tail = b""
     while size:
         chunk = source.read(min(1024 * 1024, size))
@@ -451,7 +451,7 @@ def _pack(directory, paths, omitted):
     entries, records = [], {}
     # Keep a standard gzip/USTAR container. Model payloads are already binary
     # and compress poorly; stored DEFLATE blocks avoid a CPU-bound compressor.
-    level = 0 if any(p.suffix in (".model", ".tar") for p in paths.values()) else 1
+    level = 0 if any(p.suffix in (".model", ".tar", ".pth") for p in paths.values()) else 1
     with (directory / ARCHIVE).open("xb") as archive:
         stream = _HashedStream(archive)
         with gzip.GzipFile(filename="", fileobj=stream, mode="wb", mtime=0, compresslevel=level) as packed:
@@ -547,7 +547,7 @@ def _read_manifest(bundle, external, *, max_files, max_bytes, max_file_bytes):
     for name, checksum in omitted.items():
         path = _path(name)
         checked(path.parent.parts[-2:] == ("train", "candidates")
-                and path.name.endswith((".model", ".pth.tar")), "Invalid omitted checkpoint path")
+                and path.name.endswith((".model", ".pth.tar", ".pth")), "Invalid omitted checkpoint path")
         sha256(checksum)
     entries = meta["files"]
     checked(isinstance(entries, list) and 0 < len(entries) <= max_files, "Run file count exceeds limit")

@@ -31,7 +31,7 @@ class PublicApiTests(unittest.TestCase):
         return run.advance(reviewed_plan=run.root / "propose" / "report.json")
 
     def test_exports_and_error_hierarchy(self):
-        self.assertEqual(public.__version__, "0.8.0")
+        self.assertEqual(public.__version__, "0.9.0")
         for name in ("Run", "make_example", "prepare_project", "doctor", "check_config",
                      "write_scheduler_script", "available_backends", "available_oracles", "available_recipes"):
             with self.subTest(name=name):
@@ -40,7 +40,7 @@ class PublicApiTests(unittest.TestCase):
         for error in (public.ConfigError, public.StageOrderError, public.IntegrityError, public.GateNotPassedError):
             self.assertTrue(issubclass(error, public.MLIPTuneError))
             self.assertTrue(issubclass(error, ValueError))
-        self.assertEqual(set(public.available_backends()), {"matris", "mace"})
+        self.assertEqual(set(public.available_backends()), {"matris", "mace", "sevennet"})
         self.assertEqual(set(public.available_oracles()), {"cp2k", "vasp"})
         self.assertIn("periodic", public.available_recipes())
 

@@ -8,7 +8,7 @@ from matris_workflow.backends import get_backend
 
 class BackendContractTests(unittest.TestCase):
     def test_adapters_share_optional_runtime_entry_points(self):
-        for name in ("matris", "mace"):
+        for name in ("matris", "mace", "sevennet"):
             runtime = get_backend(name).load()
             self.assertTrue(runtime.__name__.endswith(f".backends.{name}"))
             self.assertTrue(callable(runtime.calculator))

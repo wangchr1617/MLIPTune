@@ -1,4 +1,6 @@
 include requirements-replay.txt
+include tools/source_manifest.py
+include examples/mlmd/*.json examples/mlmd/*.extxyz
 recursive-include docs *.md
 include examples/periodic/*.toml examples/periodic/inventory.json
 include examples/chloride-electrolyte/*.toml examples/chloride-electrolyte/inventory.json

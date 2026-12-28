@@ -1,4 +1,10 @@
-# Changes in 0.8.0
+# Release notes
+
+## 0.9.0
+
+Use [SevenNet](sevennet.md), export native ASE models and verify runtime sources. Run `python tools/source_manifest.py > SHA256SUMS` and verify with `sha256sum -c SHA256SUMS` at the destination. Obtain the manifest digest separately.
+
+## 0.8.0
 
 MLIPTune 0.8.0 adds source-group splitting, portable run archives, MACE stress fitting, verified LAMMPS export, and offline migration for hardlinked 0.7 checkpoints.
 

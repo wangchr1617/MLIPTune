@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "model": {"backend": "replay"},
+  "structure": "cell.extxyz",
+  "temperatures_K": [300, 500],
+  "seeds": [13, 87],
+  "protocol": "battery_diffusion",
+  "equilibration_steps": 8,
+  "production_steps": 20,
+  "timestep_fs": 0.2,
+  "sample_every": 2,
+  "analysis": {"species": "Li"}
+}

@@ -8,7 +8,7 @@ from matris_workflow._version import __version__
 from matris_workflow.backends import Backend, available_backends as _available_backends
 from matris_workflow.environment import doctor
 from matris_workflow.feedback import quarantine_feedback
-from matris_workflow.export import export_lammps
+from matris_workflow.export import export_lammps, export_model
 from matris_workflow.irradiation import irradiation_scope, scan_dimers, validate_irradiation
 from matris_workflow.errors import (
     ConfigError, GateNotPassedError, IntegrityError, MLIPTuneError, StageOrderError,
@@ -22,10 +22,12 @@ from matris_workflow.recipes import RECIPES as _RECIPES
 from matris_workflow.run_archive import archive_run, restore_run
 from matris_workflow.legacy_run import inspect_legacy_run, migrate_legacy_run
 from matris_workflow.splits import grouped_split
+from matris_workflow.md_protocol import check_mlmd
+from matris_workflow.mlmd import run_mlmd
 from matris_workflow.trust import TrustPolicy
 
 __all__ = [
-    "__version__", "Run", "archive_run", "restore_run", "export_lammps", "grouped_split",
+    "__version__", "Run", "archive_run", "restore_run", "export_lammps", "export_model", "check_mlmd", "run_mlmd", "grouped_split",
     "inspect_legacy_run", "migrate_legacy_run", "TrustPolicy",
     "make_example", "prepare_project", "doctor", "check_config",
     "write_scheduler_script", "available_backends", "available_oracles", "available_recipes",
@@ -54,7 +56,7 @@ def prepare_project(
     output: str | Path, trajectories: Sequence[str | Path], *,
     development: Sequence[str | Path] = (), evaluation: Sequence[str | Path] = (),
     labels: str | Path | None = None, weights: str | Path | None = None,
-    backend: str | None = None, head: str | None = None, cp2k_assets: str | Path | None = None,
+    backend: str | None = None, head: str | None = None, modal: str | None = None, cp2k_assets: str | Path | None = None,
     reference_protocol: str | Path | None = None, oracle: str = "cp2k",
     vasp_potcar: str | Path | None = None, valence: Mapping[str, int | float] | None = None,
     budget: int = 8, force_gate: float = .15, pair_gate: float = .15,
@@ -75,7 +77,7 @@ def prepare_project(
     try:
         return _import_project(
             output, trajectories, development=development, evaluation=evaluation, labels=labels,
-            weights=weights, backend=backend, head=head, cp2k_assets=cp2k_assets,
+            weights=weights, backend=backend, head=head, modal=modal, cp2k_assets=cp2k_assets,
             reference_protocol=reference_protocol, oracle=oracle, vasp_potcar=vasp_potcar,
             valence=valence, budget=budget, force_gate=force_gate, pair_gate=pair_gate,
             sealed_evaluation=sealed_evaluation, evaluation_manifest=evaluation_manifest,

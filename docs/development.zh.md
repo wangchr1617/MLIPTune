@@ -1,4 +1,10 @@
-# 0.8.0 版本说明
+# 版本说明
+
+## 0.9.0
+
+新增 [SevenNet](sevennet.md) 后端、原生 ASE 模型导出与源码清单校验。运行 `python tools/source_manifest.py > SHA256SUMS` 后，在目标目录用 `sha256sum -c SHA256SUMS` 核对文件。清单摘要由交付方单独提供。
+
+## 0.8.0
 
 MLIPTune 0.8.0 新增了按来源整组划分数据、跨环境交接 Run、MACE 应力拟合、向 LAMMPS 导出已验证模型，以及离线迁移带硬链接的旧版 0.7 检查点。
 

@@ -64,7 +64,7 @@ class ModelTrustTests(unittest.TestCase):
         script = """import os, sys
 before = dict(os.environ)
 import mlip_tune
-assert not {'torch', 'mace', 'matris', 'e3nn'} & set(sys.modules)
+assert not {'torch', 'mace', 'matris', 'sevenn', 'e3nn'} & set(sys.modules)
 keys = {k for k in before.keys() | os.environ.keys() if k.startswith(('MLIPTUNE_', 'TORCH_'))}
 assert all(before.get(k) == os.environ.get(k) for k in keys)
 """

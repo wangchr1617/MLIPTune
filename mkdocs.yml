@@ -87,6 +87,7 @@ plugins:
             Backends: 模型后端
             Data: 数据
             MACE backend: MACE 后端
+            SevenNet backend: SevenNet 后端
             MACE to recoil: 从微调到反冲
             Forces from ASE: 用 ASE 检查力
             Split by source: 按来源划分数据
@@ -95,6 +96,7 @@ plugins:
             Scientific recipes: 体系与计算方案
             Import data: 导入数据
             Sampling and selection: 采样与筛选
+            Molecular dynamics: 分子动力学
             CP2K and VASP: CP2K 与 VASP
             Cluster jobs: 集群作业
             Fine-tuning: 模型微调
@@ -104,7 +106,7 @@ plugins:
             Project TOML: 项目配置
             Python API: Python 接口
             Run handoffs and MACE export: Run 交接与 MACE 导出
-            Changes in 0.8.0: 0.8.0 版本说明
+            Release notes: 版本说明
 
 markdown_extensions:
   - admonition
@@ -131,6 +133,7 @@ nav:
   - Home: index.md
   - Backends:
     - MACE backend: mace.md
+    - SevenNet backend: sevennet.md
     - MatRIS backend: matris.md
   - Data:
     - Scientific recipes: recipes.md
@@ -140,6 +143,7 @@ nav:
   - Fine-tuning:
     - Workflow guide: workflow-guide.md
     - Sampling and selection: sampling.md
+    - Molecular dynamics: mlmd.md
     - Strategy settings: strategies.md
     - Training options: training-engine.md
   - Tutorials:
@@ -154,7 +158,7 @@ nav:
     - Project TOML: project-config.md
     - Python API: python-api.md
     - Run handoffs and MACE export: run-handoffs.md
-    - Changes in 0.8.0: development.md
+    - Release notes: development.md
 
 not_in_nav: |
   /cp2k-v040.md

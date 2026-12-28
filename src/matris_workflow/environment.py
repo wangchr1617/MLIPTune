@@ -16,6 +16,13 @@ def doctor(config: str | Path) -> dict[str, Any]:
     """Report the Python packages, backend, and reference launcher for a project."""
     path = Path(config)
     try:
+        if path.suffix.lower() == ".json":
+            import json
+            model = json.loads(path.read_text())["model"]["backend"]
+            modules = () if model == "replay" else get_backend(model).modules
+            return {"mode": "mlmd", "recipe": "periodic", "sampling": "mlmd", "backend": model,
+                    "packages": {name: metadata.version(name) for name in ("ase", "numpy", "scipy")},
+                    "backend_modules": {module: util.find_spec(module) is not None for module in modules}}
         settings = tomllib.loads(path.read_text())
         if "mode" not in settings:
             raise ValueError("missing required mode; set mode to replay or real")

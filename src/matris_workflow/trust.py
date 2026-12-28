@@ -236,17 +236,29 @@ def authorize_restored(root, models):
 
 
 @contextmanager
-def verified_path(path):
+def verified_path(path, **trust):
     """A path-only backend gets a private snapshot of the checked bytes."""
-    source, ident = model_source(path)
+    source, ident = model_source(path, **trust)
     if ident is None:
         yield path
         return
     with TemporaryDirectory() as temp:
-        frozen = Path(temp) / "verified.pth.tar"
+        frozen = Path(temp) / ("verified.pth" if Path(path).suffix == ".pth" else "verified.pth.tar")
         with frozen.open("xb") as handle:
             shutil.copyfileobj(source, handle)
         yield frozen
+
+
+@contextmanager
+def pinned_snapshot(path, pin):
+    """Temporarily authorize the checked bytes for one model load."""
+    with verified_path(path, strict=True, trusted_model_sha256=pin) as snapshot:
+        key = Path(snapshot).absolute()
+        _registry()[key] = pin
+        try:
+            yield snapshot
+        finally:
+            _registry().pop(key, None)
 
 
 def worker_pin(path):

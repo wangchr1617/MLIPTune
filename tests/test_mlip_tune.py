@@ -20,7 +20,7 @@ class MLIPTuneTests(unittest.TestCase):
         self.assertIs(PublicRun, Run)
         self.assertEqual(backend_name({"mode": "matris"}), "matris")
         self.assertEqual(backend_name({"mode": "real", "model": {"backend": "mace"}}), "mace")
-        self.assertEqual(set(available_backends()), {"matris", "mace"})
+        self.assertEqual(set(available_backends()), {"matris", "mace", "sevennet"})
         with self.assertRaisesRegex(ValueError, "Unknown model backend"):
             backend_name({"mode": "real", "model": {"backend": "wrong"}})
 

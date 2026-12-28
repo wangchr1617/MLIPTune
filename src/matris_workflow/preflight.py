@@ -34,7 +34,7 @@ class _Report(TypedDict):
 _TABLE_KEYS = {
     "": "schema_version recipe mode oracle inventory label_budget allow_unconverged trigger_energy_eV "
         "trigger_force_eV_A model cp2k vasp sampling selection training gates",
-    "model": "backend device weights sha256 task head coefficient",
+    "model": "backend device weights sha256 task head modal coefficient",
     "gates": "pair_eV force_eV_A directional_eV_A stress_eV_A3 energy_eV_per_atom "
              "direction_resolution_eV_A regression_pair_eV regression_force_eV_A",
     "sampling": "strategy allow_labeled_pool mode_indices difference_step_A amplitude_A steps sample_every "
@@ -208,6 +208,11 @@ def _choice(check, data, prefix, key, options, default=None, *, required=False):
 def _model(check, settings, prefix, backend, *, require_device=True):
     check.allowed(settings, prefix, _TABLE_KEYS["model"].split())
     check.fields(settings, prefix, "device", _text, "a nonempty ASE model device", required=require_device)
+    if "modal" in settings:
+        from .backends import validate_modal
+        check.validate(prefix + ".modal", validate_modal, backend, settings["modal"])
+    if backend == "sevennet" and "head" in settings:
+        check.add(prefix + ".head", "MACE heads do not apply to SevenNet.")
     if backend == "mace":
         check.fields(settings, prefix, "head", _text, "the exact MACE checkpoint head")
     task = _choice(check, settings, prefix, "task", ("ef", "efs"), "ef")
@@ -705,9 +710,18 @@ def _inspect(check, config):
     _geometry_checks(check, geometries, recipe=recipe, oracle=oracle, boundary=boundary, ref=ref, valence=valence, npt=npt)
 
 
-def check_config(config: str | Path) -> _Report:
+def check_config(config: str | Path, *, qualification=None) -> _Report:
     """Report static project and input issues without creating a run or opening independent labels."""
     path = Path(config)
+    if path.suffix.lower() == ".json":
+        from .md_protocol import check_mlmd
+
+        issues = []
+        try:
+            check_mlmd(path, qualification=qualification)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            issues.append({"field": "mlmd", "message": str(exc)})
+        return {"config": str(path), "passed": not issues, "issues": issues}
     check = _Check(path.absolute().parent)
     try:
         path = path.expanduser().resolve()

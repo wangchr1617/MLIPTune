@@ -1,8 +1,8 @@
 # MLIPTune
 
-MLIPTune helps you fine-tune pretrained **MACE** and **MatRIS** interatomic potentials when reference DFT calculations are expensive. It selects candidate structures, validates CP2K or VASP labels, trains the chosen model layers, and evaluates the winning checkpoint on a separate dataset.
+MLIPTune helps you fine-tune pretrained **MACE**, **SevenNet** and **MatRIS** interatomic potentials when reference DFT calculations are expensive. It selects candidate structures, validates CP2K or VASP labels, trains the chosen model layers, and evaluates the winning checkpoint on a separate dataset.
 
-[MACE](mace.md)  [MatRIS](matris.md)  [Tutorials](gallery.md)  [Python API](python-api.md)
+[MACE](mace.md)  [SevenNet](sevennet.md)  [MatRIS](matris.md)  [Tutorials](gallery.md)  [Python API](python-api.md)
 { .paths }
 
 ## Check forces with a displacement scan
@@ -14,7 +14,7 @@ In this synthetic replay, the open circles show the negative numerical slope of 
 
 ## Install
 
-Install the core package on Python 3.11 or later. (The interfaces described in this manual require 0.8.0 or later.)
+Install the core package on Python 3.11 or later. This manual describes 0.9.0.
 
 ```sh
 python -m pip install mlip-tune
@@ -49,9 +49,11 @@ Check that the training report shows `admitted: true` and the validation report 
 1. Pick a [scientific recipe](recipes.md), [import your trajectories](prepare.md), and review the [project TOML settings](project-config.md).
 2. Follow the [workflow guide](workflow-guide.md) to inspect your plan, then choose a [sampling method](sampling.md) and a [fine-tuning strategy](strategies.md).
 3. Configure your [CP2K or VASP reference](reference.md) and transfer the prepared label pack to a [cluster](cluster.md).
-4. Install [MACE](mace.md) or [MatRIS](matris.md), tune your [losses and memory settings](training-engine.md), and attach the trained checkpoint to ASE through the [Python API](python-api.md).
+4. Install [MACE](mace.md), [SevenNet](sevennet.md) or [MatRIS](matris.md), tune your [losses and memory settings](training-engine.md), and attach the trained checkpoint to ASE through the [Python API](python-api.md).
 5. Before running collision or recoil simulations with a MACE potential, [check short-range repulsion and the LAMMPS handoff](joint.md).
 
-## Changes in 0.8.0
+## Release notes
+
+Version 0.9.0 adds [SevenNet training and export](sevennet.md).
 
 Release 0.8.0 adds MACE stress fitting, source-group splitting, portable run handoffs, and LAMMPS export. See [Changes in 0.8.0](development.md) for an overview and [Run handoffs](run-handoffs.md) for complete examples. If you are migrating a 0.7 run with hardlinked checkpoints, start with [offline migration](python-api.md#upgrading-from-07).

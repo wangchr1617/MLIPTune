@@ -1,8 +1,9 @@
-"""Export native MACE weights through the two MACE 0.3.17 LAMMPS wrappers."""
+"""Export trusted model snapshots. Engine qualification is independent of conversion."""
 from contextlib import contextmanager, redirect_stdout
 from itertools import chain
 import math
 import os
+import shutil
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -10,9 +11,10 @@ from threading import RLock
 
 from ase.data import chemical_symbols
 
-from .backends import mace
+from .backends import backend_capabilities, get_backend, mace, sevennet, validate_modal
+from . import parallel
 from .manifest import digest, require, save
-from .trust import mace_runtime, model_source
+from .trust import mace_runtime, model_source, regular
 
 _export_lock = RLock()
 
@@ -127,5 +129,88 @@ def export_lammps(model: str | Path, output: str | Path, *, interface: str, acce
                       interface=interface, accelerator=accelerator, dtype=dtype, **details,
                       md_validated=False, irradiation_validated=False, evidence={})
         save(directory / "export_manifest.json", result)
+        directory.rename(output)
+    return result
+
+
+def _sevennet_artifact(path, directory, interface, details):
+    modal = details.get("modal")
+    if interface == parallel.INTERFACE:
+        from sevenn.scripts.deploy import deploy_parallel
+
+        deploy_parallel(str(path), str(directory), modal=modal)
+        files = parallel.layer_files(directory, details["message_passing_layers"])
+        return dict(files=files, artifact_sha256=parallel.bundle_id(files))
+    if interface == "ase":
+        artifact = directory / "sevennet.pth"
+        shutil.copyfile(path, artifact)
+    elif interface == "mliap":
+        import torch
+        from sevenn.mliap import SevenNetMLIAPWrapper
+
+        artifact = directory / "sevennet-mliap.pt"
+        wrapper = SevenNetMLIAPWrapper(model_path=str(path), modal=modal)
+        require(wrapper.cutoff == details["cutoff_A"] and
+                set(wrapper.element_types).difference({"X"}) == set(details["elements"]),
+                "ML-IAP conversion changed the cutoff or elements")
+        torch.save(wrapper, artifact)
+    else:
+        from sevenn.scripts.deploy import deploy
+
+        artifact = directory / "sevennet-e3gnn.pt"
+        deploy(str(path), str(artifact), modal=modal)
+    require(regular(artifact).stat().st_size > 0, "Empty SevenNet export")
+    return dict(artifact=artifact.name, artifact_sha256=digest(artifact))
+
+
+def export_model(model: str | Path, output: str | Path, *, backend: str, interface: str = "ase",
+                 head: str | None = None, modal: str | None = None, accelerator: str | None = None,
+                 dtype: str | None = None,
+                 trusted_model_root: str | Path | None = None, trusted_model_sha256: str | None = None) -> dict:
+    """Export a model into a new directory using compute-side trust, never an embedded pin."""
+    spec = get_backend(backend)
+    if modal is not None:
+        validate_modal(backend, modal)
+    require(interface in spec.exports, f"Unsupported {backend} interface: {interface!r}")
+    trust = dict(trusted_model_root=trusted_model_root, trusted_model_sha256=trusted_model_sha256)
+    if backend == "mace" and interface != "ase":
+        return export_lammps(model, output, interface=interface, accelerator=accelerator,
+                             dtype=dtype, head=head, **trust)
+    require(backend in ("sevennet", "mace"), "Use the native MatRIS checkpoint for ASE")
+    require(backend == "mace" or head is None, "MACE heads do not apply to SevenNet")
+    require(accelerator is None, "Choose the runtime accelerator when qualifying this export")
+    output = Path(output)
+    require(not os.path.lexists(output), "Choose a new export directory")
+    stream, ident = model_source(model, strict=True, **trust)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as temp, redirect_stdout(sys.stderr):
+        directory = Path(temp) / "export"
+        directory.mkdir(mode=0o700)
+        path = Path(temp) / ("verified" + spec.suffix)
+        with path.open("xb") as file:
+            shutil.copyfileobj(stream, file)
+        if backend == "sevennet":
+            details = sevennet.inspect_checkpoint(path, modal=modal)
+            artifact = _sevennet_artifact(path, directory, interface, details)
+        else:
+            with mace_runtime():
+                native, selected = mace.load_native(path, "cpu", head)
+                numbers = native.atomic_numbers.tolist()
+                require(numbers and all(type(z) is int and 0 < z < len(chemical_symbols) for z in numbers)
+                        and len(set(numbers)) == len(numbers), "Invalid MACE element table")
+                cutoff = float(native.r_max)
+                require(math.isfinite(cutoff) and cutoff > 0, "Invalid MACE cutoff")
+                details = dict(head=selected, elements=[chemical_symbols[z] for z in numbers],
+                               cutoff_A=cutoff, dtype=str(native.r_max.dtype).removeprefix("torch."))
+                path.rename(directory / "mace.model")
+                artifact = dict(artifact="mace.model", artifact_sha256=ident)
+        require(dtype is None or details["dtype"] == dtype, "Requested dtype differs from the native model")
+        result = dict(schema_version=2, kind="interatomic_potential", backend=backend,
+                      model_sha256=ident, interface=interface, **details, **artifact,
+                      capabilities=backend_capabilities()["backends"][backend], md_validated=False,
+                      irradiation_validated=False, evidence={})
+        save(directory / "export_manifest.json", result)
+        if interface == parallel.INTERFACE:
+            parallel.verify_parallel_export(directory, digest(directory / parallel.MANIFEST))
         directory.rename(output)
     return result

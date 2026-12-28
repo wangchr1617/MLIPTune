@@ -245,6 +245,15 @@ def parser():
     export.add_argument("--accelerator", required=True, choices=("cpu", "kokkos"))
     export.add_argument("--dtype", required=True, choices=("float32", "float64"))
     export.add_argument("--head")
+    bundle = stage.add_parser("export-model", help="Export a trusted ASE or LAMMPS potential")
+    bundle.add_argument("--backend", required=True, choices=("mace", "sevennet"))
+    bundle.add_argument("--model", required=True, type=Path)
+    bundle.add_argument("--output", required=True, type=Path)
+    bundle.add_argument("--interface", default="ase", choices=("ase", "mliap", "e3gnn", "e3gnn/parallel", "libtorch"))
+    bundle.add_argument("--head")
+    bundle.add_argument("--modal", help="SevenNet fidelity, case-sensitive")
+    bundle.add_argument("--accelerator", choices=("cpu", "kokkos"))
+    bundle.add_argument("--dtype", choices=("float32", "float64"))
     advance = stage.add_parser("run", help="Continue the workflow to its next handoff", epilog=(
         "Examples\n"
         "  mlip-tune run --run run\n"
@@ -259,6 +268,14 @@ def parser():
     config.add_argument("--config", type=Path, required=True)
     check = stage.add_parser("check", help="Check project configuration and input files without creating a run")
     check.add_argument("--config", type=Path, required=True)
+    check.add_argument("--qualification", type=Path, help="Operator-supplied MLMD model qualification")
+    dynamics = stage.add_parser("mlmd", help="Run or check an independent dynamics protocol")
+    dynamics.add_argument("--config", type=Path, required=True)
+    dynamics.add_argument("--qualification", type=Path, help="Operator-supplied model qualification")
+    dynamics.add_argument("--check", action="store_true", help="Check without loading model weights")
+    dynamics.add_argument("--output", type=Path)
+    dynamics.add_argument("--max-steps", type=int, help="Pause after this many integration steps")
+    dynamics.add_argument("--resume", action="store_true")
     demo = stage.add_parser("example", help="Generate a synthetic example project")
     demo.add_argument("directory", type=Path)
     demo.add_argument("--recipe", default=DEFAULT)
@@ -289,8 +306,9 @@ def parser():
                                 help="Valence electron count; repeatable")
     model = prepare.add_argument_group("Starting model")
     model.add_argument("--weights", type=Path, help="Pretrained checkpoint; omit for replay")
-    model.add_argument("--backend", choices=("matris", "mace"))
+    model.add_argument("--backend", choices=tuple(available_backends()))
     model.add_argument("--head", help="MACE checkpoint head")
+    model.add_argument("--modal", help="SevenNet fidelity, case-sensitive")
     model.add_argument("--device", default="cpu", metavar="cpu|cuda|cuda:N")
     training = prepare.add_argument_group("Fine-tuning and optional iterative sampling")
     training.add_argument("--profiles", nargs="+", choices=("readout", "last_block", "last_two_blocks", "full"))
@@ -452,20 +470,35 @@ def dispatch(args):
 
         return grouped_split(load(args.records), seed=args.seed, development_fraction=args.development_fraction,
                              evaluation_fraction=args.evaluation_fraction)
+    if name == "export-model":
+        from .export import export_model
+
+        return export_model(args.model, args.output, backend=args.backend, interface=args.interface,
+                            accelerator=args.accelerator, dtype=args.dtype, head=args.head, modal=args.modal)
     if name == "export-lammps":
         from .export import export_lammps
 
         return export_lammps(args.model, args.output, interface=args.interface, accelerator=args.accelerator,
                              dtype=args.dtype, head=args.head)
+    if name == "mlmd":
+        from .md_protocol import check_mlmd
+        from .mlmd import run_mlmd
+
+        proof = load(args.qualification) if args.qualification else None
+        if args.check:
+            return check_mlmd(args.config, qualification=proof)
+        require(args.output, "Set --output to a new directory or use --resume")
+        return run_mlmd(args.config, args.output, qualification=proof, max_steps=args.max_steps, resume=args.resume)
     if name == "doctor":
         return doctor(args.config)
     if name == "check":
         from .preflight import check_config
 
-        return check_config(args.config)
+        return check_config(args.config, qualification=load(args.qualification) if args.qualification else None)
     if name == "backends":
         return {key: {"checkpoint_suffix": spec.suffix, "profiles": spec.profiles, "supports_stress": spec.supports_stress,
-                      "default_profile": spec.default_profile,
+                      "default_profile": spec.default_profile, "exports": spec.exports,
+                      "multi_fidelity": spec.multi_fidelity,
                       "installed": all(importlib.util.find_spec(module) is not None for module in spec.modules)}
                 for key, spec in available_backends().items()}
     if name == "example":
@@ -485,7 +518,7 @@ def dispatch(args):
             valence[symbol] = int(count)
         return import_project(args.output, args.trajectory, development=args.development, evaluation=args.evaluation,
                               labels=args.reference_labels, reference_protocol=args.reference_protocol,
-                              weights=args.weights, backend=args.backend, head=args.head, cp2k_assets=args.cp2k_assets,
+                              weights=args.weights, backend=args.backend, head=args.head, modal=args.modal, cp2k_assets=args.cp2k_assets,
                               oracle=args.oracle, vasp_potcar=args.vasp_potcar,
                               valence=valence, budget=args.label_budget, force_gate=args.force_gate,
                               pair_gate=args.pair_gate, sealed_evaluation=args.sealed_evaluation,
@@ -593,6 +626,8 @@ def main(argv=None):
     except (ValueError, OSError, ImportError, KeyError, TypeError, AttributeError) as error:
         print(f"mlip-tune: {explain_error(args, error)}", file=sys.stderr)
         return 2
+    if args.command == "mlmd" and result.get("status") == "stopped":
+        return 3
     if args.command == "validate-irradiation" and not result["irradiation_validated"]:
         return 3
     if args.command == "check" and not result["passed"]:

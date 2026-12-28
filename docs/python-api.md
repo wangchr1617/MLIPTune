@@ -20,6 +20,9 @@ Import public symbols from `mlip_tune` on Python 3.11 or later. Install the matc
 | `inspect_legacy_run(source)`, `migrate_legacy_run(source, destination, *, trusted_inventory_sha256)` | Inspect an offline v0.7 Run and copy hardlinked candidates into separate files |
 | `TrustPolicy(...).activate()` | Restrict model loading and Run verification inside a compute worker |
 | `export_lammps(model, output, **options)` | Convert a trusted MACE checkpoint for a target LAMMPS runtime |
+| `export_model(model, output, *, backend, **options)` | Export a trusted model for a supported interface and return its manifest |
+| `check_mlmd(config, *, qualification=None)` | Validate [MD inputs](mlmd.md) and model checksums without loading the weights |
+| `run_mlmd(config, output, **options)` | Run or resume an MD scan across temperatures and random seeds |
 | `scan_dimers(model, **options)`, `validate_irradiation(export_manifest, **options)` | Compute dimer repulsion curves and verify MD/collision evidence |
 | `quarantine_feedback(bundle, output, **options)` | Inspect recoil candidate frames and create an isolated review index |
 | `irradiation_scope(protocol, **conditions)` | Report recoil parameters that fall outside documented conditions |
